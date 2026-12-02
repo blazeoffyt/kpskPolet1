@@ -743,11 +743,11 @@
         : `
           <div class="mt-4 p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="text-xs text-slate-500">
-              Фото документа для этого гаража пока не прикреплено. Вы можете добавить его при регистрации или через режим администратора.
-            </div>
-            <button onclick="openGarageModal('${g.id}')" class="px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-semibold transition shrink-0">
-              Прикрепить документ
-            </button>
+            В таблице поддерживаются колонки: № бокса, Фамилия Имя Отчество, № телефона, ИНФОРМАЦИЯ, а также ячейки с суммами и датами по налогу на землю и членским взносам (в т.ч. формат таблицы «БАЗА»).
+          </div>
+        </div>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
           </div>
         `;
 
@@ -787,14 +787,52 @@
               <div class="text-xs text-slate-500 mt-0.5">${isPaid ? 'Взносы закрыты' : 'Требуется оплата'}</div>
             </div>
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
-              <div class="text-xs text-slate-400 font-semibold">Реестровый номер</div>
-              <div class="text-sm font-bold text-slate-900 mt-1 break-all">${escapeHtml(g.registryCode || 'Не внесён')}</div>
+              <div class="text-xs text-slate-400 font-semibold">Реестровый номер / Примечание</div>
+              <div class="text-sm font-bold text-slate-900 mt-1 break-words">${escapeHtml(g.registryCode || g.infoNote || 'Не внесён')}</div>
             </div>
             <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
               <div class="text-xs text-slate-400 font-semibold">Площадь гаража</div>
               <div class="text-base font-bold text-slate-900 mt-0.5">${g.area ? escapeHtml(g.area) + ' м²' : 'Не указана'}</div>
             </div>
           </div>
+
+          ${
+            g.infoNote
+              ? `
+                <div class="mt-3 p-3 rounded-xl bg-amber-50/70 border border-amber-200 text-xs text-amber-950">
+                  <span class="font-bold">Информация из таблицы:</span> ${escapeHtml(g.infoNote)}
+                </div>
+              `
+              : ''
+          }
+
+          ${
+            Array.isArray(g.paymentsHistory) && g.paymentsHistory.length
+              ? `
+                <div class="mt-4 p-4 rounded-xl bg-slate-50 border border-slate-200">
+                  <div class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+                    Начисления и оплаты из таблицы (${g.paymentsHistory.length})
+                  </div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                    ${g.paymentsHistory
+                      .slice(0, 12)
+                      .map(
+                        (item) => `
+                          <div class="p-2.5 rounded-lg bg-white border border-slate-200 text-xs">
+                            <div class="font-semibold text-slate-800 truncate">${escapeHtml(item.period || 'Взнос')}</div>
+                            <div class="flex items-center justify-between gap-2 mt-1 text-slate-600">
+                              <span>${escapeHtml(item.summary || '—')}</span>
+                              ${item.date ? `<span class="font-semibold text-sky-700 shrink-0">${escapeHtml(item.date)}</span>` : ''}
+                            </div>
+                          </div>
+                        `
+                      )
+                      .join('')}
+                  </div>
+                </div>
+              `
+              : ''
+          }
 
           ${docBlock}
         </div>
@@ -909,6 +947,11 @@
                   <div>Владелец: <span class="font-semibold text-slate-800">${ownerDisplay}</span></div>
                   <div>Телефон: <span class="font-medium">${phoneDisplay}</span></div>
                   <div>Следующая оплата: <span class="font-semibold text-slate-800">${escapeHtml(g.nextPaymentDate || '—')}</span></div>
+                  ${
+                    isAdminUnlocked && g.infoNote
+                      ? `<div class="text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-1"><span class="font-semibold">Инфо:</span> ${escapeHtml(g.infoNote)}</div>`
+                      : ''
+                  }
                 </div>
 
                 ${
@@ -1254,17 +1297,116 @@
       }
       const str = String(raw).trim();
       if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
-      const ruMatch = str.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+      const ruMatch = str.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{2,4})$/);
       if (ruMatch) {
         const dd = ruMatch[1].padStart(2, '0');
         const mm = ruMatch[2].padStart(2, '0');
-        return `${ruMatch[3]}-${mm}-${dd}`;
+        const rawYear = ruMatch[3];
+        const yyyy = rawYear.length === 2 ? (Number(rawYear) > 70 ? '19' + rawYear : '20' + rawYear) : rawYear;
+        return `${yyyy}-${mm}-${dd}`;
       }
       const dt = new Date(str);
       if (!Number.isNaN(dt.getTime())) {
         return dt.toISOString().split('T')[0];
       }
       return '';
+    }
+
+    // Разбор многострочной ячейки таблицы «БАЗА» (суммы + даты вида "1850 31.10.18", льготы "ИНВАЛИД", долги)
+    function parseMatrixChargeCell(cellVal, periodLabel) {
+      const rawText = String(cellVal ?? '').trim();
+      if (!rawText) return null;
+
+      const lower = rawText.toLowerCase();
+      const isPrivilege = lower.includes('инвалид') || lower.includes('льгот');
+      const datesFound = [];
+      const dateRegex = /\b(\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{2}-\d{2})\b/g;
+      let match;
+      while ((match = dateRegex.exec(rawText)) !== null) {
+        const iso = normalizeDateValue(match[1]);
+        if (iso) datesFound.push(iso);
+      }
+
+      // Извлекаем числа (исключая фрагменты дат)
+      const withoutDates = rawText.replace(dateRegex, ' ');
+      const numMatches = withoutDates.match(/\d+(?:[.,]\d+)?/g) || [];
+      const amounts = numMatches
+        .map((n) => parseFloat(n.replace(',', '.')))
+        .filter((n) => Number.isFinite(n) && n > 0);
+
+      const totalAmount = amounts.reduce((acc, n) => acc + n, 0);
+      const hasDate = datesFound.length > 0;
+      const lastDate = datesFound.length ? datesFound[datesFound.length - 1] : '';
+
+      // Если есть сумма, но нет даты оплаты и нет льготы — считаем потенциальной неоплатой/долгом
+      const unpaidAmount = !isPrivilege && !hasDate && totalAmount > 0 ? totalAmount : 0;
+
+      return {
+        period: periodLabel || 'Начисление',
+        summary: isPrivilege
+          ? (totalAmount > 0 ? `Льгота (ИНВАЛИД) • ${formatCurrency(totalAmount)}` : 'Льгота (ИНВАЛИД)')
+          : (totalAmount > 0 ? formatCurrency(totalAmount) : rawText),
+        date: lastDate,
+        totalAmount,
+        unpaidAmount,
+        hasDate
+      };
+    }
+
+    // Преобразование строки таблицы «БАЗА» (колонки: A=№п/п, B=ФИО, C=№ бокса, D=№ телефона, M=ИНФОРМАЦИЯ, далее взносы)
+    function parseBaseMatrixRow(rowArr, headerMeta, rowIndex) {
+      const colB = String(rowArr[1] ?? '').trim(); // Фамилия, Имя, Отчество
+      const colC = String(rowArr[2] ?? '').trim(); // № бокса
+      const colD = String(rowArr[3] ?? '').trim(); // № телефона
+      const colM = String(rowArr[12] ?? '').trim(); // ИНФОРМАЦИЯ
+
+      const boxMatch = colC.match(/\d+[а-яА-Яa-zA-Z0-9-]*/);
+      const number = boxMatch ? boxMatch[0] : colC;
+      if (!number || !/\d/.test(number)) return null;
+
+      // Пропускаем строки-заголовки
+      if (/^(№\s*бокса|бокс|гараж|фамилия|итого)/i.test(colC) || /^фамилия/i.test(colB)) {
+        return null;
+      }
+
+      const paymentsHistory = [];
+      let totalDebt = 0;
+      let latestDate = '';
+
+      // Сканируем колонки с начислениями/взносами (начиная с 25-й колонки / Z и далее)
+      for (let c = 25; c < rowArr.length; c++) {
+        const parsedCell = parseMatrixChargeCell(rowArr[c], headerMeta[c] || `Графа ${c + 1}`);
+        if (!parsedCell) continue;
+        paymentsHistory.push(parsedCell);
+        totalDebt += parsedCell.unpaidAmount;
+        if (parsedCell.date && (!latestDate || parsedCell.date > latestDate)) {
+          latestDate = parsedCell.date;
+        }
+      }
+
+      const cleanPhones = colD
+        .split(/\r?\n/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .join(', ');
+
+      return {
+        id: 'g-ods-' + rowIndex + '-' + number,
+        number,
+        row: colC.replace(number, '').trim() || 'БАЗА',
+        area: null,
+        registryCode: '',
+        infoNote: colM,
+        ownerName: colB.replace(/\s+/g, ' ') || `Владелец бокса №${number}`,
+        phone: cleanPhones,
+        paid: totalDebt === 0,
+        debt: totalDebt,
+        lastPaymentDate: latestDate,
+        nextPaymentDate: latestDate || new Date().toISOString().split('T')[0],
+        docTitle: '',
+        docImage: '',
+        paymentsHistory
+      };
     }
 
     // Скачивание готового шаблона Excel для заполнения гаражей
@@ -1356,90 +1498,148 @@
           const data = new Uint8Array(e.target.result);
           // Читаем книги Excel (.xlsx, .xls, .csv) и OpenDocument (.ods)
           const workbook = XLSX.read(data, { type: 'array' });
-          const firstSheetName = workbook.SheetNames[0];
-          const worksheet = workbook.Sheets[firstSheetName];
-          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+          // Предпочитаем лист «БАЗА», если он есть в книге (как в таблице OpenOffice Calc)
+          const targetSheetName =
+            workbook.SheetNames.find((name) => String(name).trim().toLowerCase() === 'база') ||
+            workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[targetSheetName];
 
-          if (!rawRows.length) {
-            showToast('В выбранном файле Excel нет строк с данными.', 'error');
-            return;
-          }
+          // Проверяем, оформлен ли лист как таблица «БАЗА» с № бокса в 3-й колонке (индекс 2) и ФИО во 2-й (индекс 1)
+          const matrixRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
+          const isBaseSheetLayout = matrixRows.some((r) => {
+            const c1 = String(r[1] ?? '').toLowerCase();
+            const c2 = String(r[2] ?? '').toLowerCase();
+            return c1.includes('фамилия') || c2.includes('бокс');
+          });
 
           let importedCount = 0;
 
-          rawRows.forEach((rowObj, idx) => {
-            const pick = (keys) => {
-              for (const k of keys) {
-                if (rowObj[k] !== undefined && rowObj[k] !== null && String(rowObj[k]).trim() !== '') {
-                  return rowObj[k];
-                }
-              }
-              return '';
-            };
-
-            const number = String(pick(['№ гаража', 'Номер гаража', 'Гараж', 'number', 'Number'])).trim();
-            if (!number) return;
-
-            const sector = String(pick(['Ряд', 'Ряд / сектор', 'Сектор', 'row', 'Row'])).trim();
-            const areaRaw = parseFloat(String(pick(['Площадь (м²)', 'Площадь', 'area', 'Area'])).replace(',', '.'));
-            const registryCode = String(pick(['Реестровый номер', 'Реестр', 'Кадастровый №', 'registryCode'])).trim();
-            const ownerName = String(pick(['ФИО владельца', 'ФИО', 'Владелец', 'ownerName'])).trim() || `Владелец гаража №${number}`;
-            const phone = String(pick(['Телефон', 'Тел', 'phone', 'Phone'])).trim();
-            const debt = Math.max(0, Number(String(pick(['Долг (₽)', 'Долг', 'Задолженность', 'debt'])).replace(/[^\d.-]/g, '')) || 0);
-            const paidRaw = String(pick(['Оплачено', 'Статус', 'paid'])).trim().toLowerCase();
-            const paid =
-              debt === 0 &&
-              (paidRaw === '' ||
-                paidRaw === 'да' ||
-                paidRaw === 'оплачено' ||
-                paidRaw === 'true' ||
-                paidRaw === '1');
-
-            const nextPaymentRaw = pick(['Следующая оплата', 'Дата следующей оплаты', 'След. оплата', 'nextPaymentDate']);
-            const nextPaymentDate = normalizeDateValue(nextPaymentRaw) || new Date().toISOString().split('T')[0];
-            const docTitle = String(pick(['Название документа', 'Документ', 'docTitle'])).trim();
-
-            const existingIdx = garages.findIndex(
-              (item) => String(item.number).trim().toLowerCase() === number.toLowerCase()
-            );
-
-            if (existingIdx !== -1) {
-              garages[existingIdx] = {
-                ...garages[existingIdx],
-                number,
-                row: sector || garages[existingIdx].row,
-                area: Number.isFinite(areaRaw) && areaRaw > 0 ? areaRaw : garages[existingIdx].area,
-                registryCode: registryCode || garages[existingIdx].registryCode,
-                ownerName,
-                phone: phone || garages[existingIdx].phone,
-                paid,
-                debt: paid ? 0 : debt,
-                nextPaymentDate,
-                docTitle: docTitle || garages[existingIdx].docTitle
-              };
-            } else {
-              garages.unshift({
-                id: 'g-xl-' + Date.now() + '-' + idx,
-                number,
-                row: sector,
-                area: Number.isFinite(areaRaw) && areaRaw > 0 ? areaRaw : null,
-                registryCode,
-                ownerName,
-                phone,
-                paid,
-                debt: paid ? 0 : debt,
-                lastPaymentDate: paid ? new Date().toISOString().split('T')[0] : '',
-                nextPaymentDate,
-                docTitle,
-                docImage: ''
-              });
+          if (isBaseSheetLayout && matrixRows.length > 2) {
+            // Собираем подписи столбцов из верхних строк заголовка (например, «Налог на землю 2016 г», «Членские взносы 2021 год I кв.»)
+            const headerMeta = [];
+            const maxCols = matrixRows.reduce((m, r) => Math.max(m, r.length), 0);
+            let currentSection = '';
+            for (let c = 0; c < maxCols; c++) {
+              const secTitle = String(matrixRows[0]?.[c] ?? '').replace(/\s+/g, ' ').trim();
+              if (secTitle) currentSection = secTitle;
+              const subTitle = String(matrixRows[1]?.[c] ?? '').replace(/\s+/g, ' ').trim();
+              headerMeta[c] = [currentSection, subTitle].filter(Boolean).join(' — ');
             }
 
-            importedCount += 1;
-          });
+            matrixRows.forEach((rowArr, idx) => {
+              if (idx < 2 || !Array.isArray(rowArr)) return;
+              const parsedGarage = parseBaseMatrixRow(rowArr, headerMeta, idx);
+              if (!parsedGarage) return;
+
+              const existingIdx = garages.findIndex(
+                (item) => String(item.number).trim().toLowerCase() === parsedGarage.number.toLowerCase()
+              );
+
+              if (existingIdx !== -1) {
+                garages[existingIdx] = {
+                  ...garages[existingIdx],
+                  number: parsedGarage.number,
+                  row: parsedGarage.row || garages[existingIdx].row,
+                  ownerName: parsedGarage.ownerName || garages[existingIdx].ownerName,
+                  phone: parsedGarage.phone || garages[existingIdx].phone,
+                  infoNote: parsedGarage.infoNote || garages[existingIdx].infoNote,
+                  paid: parsedGarage.paid,
+                  debt: parsedGarage.debt,
+                  lastPaymentDate: parsedGarage.lastPaymentDate || garages[existingIdx].lastPaymentDate,
+                  nextPaymentDate: parsedGarage.nextPaymentDate || garages[existingIdx].nextPaymentDate,
+                  paymentsHistory: parsedGarage.paymentsHistory
+                };
+              } else {
+                garages.unshift(parsedGarage);
+              }
+              importedCount += 1;
+            });
+          } else {
+            const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+            if (!rawRows.length) {
+              showToast('В выбранном файле таблицы нет строк с данными.', 'error');
+              return;
+            }
+
+            rawRows.forEach((rowObj, idx) => {
+              const pick = (keys) => {
+                for (const k of keys) {
+                  if (rowObj[k] !== undefined && rowObj[k] !== null && String(rowObj[k]).trim() !== '') {
+                    return rowObj[k];
+                  }
+                }
+                return '';
+              };
+
+              const number = String(pick(['№ гаража', '№ бокса', 'Номер гаража', 'Гараж', 'number', 'Number'])).trim();
+              if (!number) return;
+
+              const sector = String(pick(['Ряд', 'Ряд / сектор', 'Сектор', 'row', 'Row'])).trim();
+              const areaRaw = parseFloat(String(pick(['Площадь (м²)', 'Площадь', 'area', 'Area'])).replace(',', '.'));
+              const registryCode = String(pick(['Реестровый номер', 'Реестр', 'Кадастровый №', 'registryCode'])).trim();
+              const infoNote = String(pick(['ИНФОРМАЦИЯ', 'Информация', 'Примечание'])).trim();
+              const ownerName =
+                String(pick(['ФИО владельца', 'Фамилия, Имя, Отчество', 'ФИО', 'Владелец', 'ownerName'])).trim() ||
+                `Владелец гаража №${number}`;
+              const phone = String(pick(['Телефон', '№ телефона', 'Тел', 'phone', 'Phone'])).trim();
+              const debt = Math.max(0, Number(String(pick(['Долг (₽)', 'Долг', 'Задолженность', 'debt'])).replace(/[^\d.-]/g, '')) || 0);
+              const paidRaw = String(pick(['Оплачено', 'Статус', 'paid'])).trim().toLowerCase();
+              const paid =
+                debt === 0 &&
+                (paidRaw === '' ||
+                  paidRaw === 'да' ||
+                  paidRaw === 'оплачено' ||
+                  paidRaw === 'true' ||
+                  paidRaw === '1');
+
+              const nextPaymentRaw = pick(['Следующая оплата', 'Дата следующей оплаты', 'След. оплата', 'nextPaymentDate']);
+              const nextPaymentDate = normalizeDateValue(nextPaymentRaw) || new Date().toISOString().split('T')[0];
+              const docTitle = String(pick(['Название документа', 'Документ', 'docTitle'])).trim();
+
+              const existingIdx = garages.findIndex(
+                (item) => String(item.number).trim().toLowerCase() === number.toLowerCase()
+              );
+
+              if (existingIdx !== -1) {
+                garages[existingIdx] = {
+                  ...garages[existingIdx],
+                  number,
+                  row: sector || garages[existingIdx].row,
+                  area: Number.isFinite(areaRaw) && areaRaw > 0 ? areaRaw : garages[existingIdx].area,
+                  registryCode: registryCode || garages[existingIdx].registryCode,
+                  infoNote: infoNote || garages[existingIdx].infoNote,
+                  ownerName,
+                  phone: phone || garages[existingIdx].phone,
+                  paid,
+                  debt: paid ? 0 : debt,
+                  nextPaymentDate,
+                  docTitle: docTitle || garages[existingIdx].docTitle
+                };
+              } else {
+                garages.unshift({
+                  id: 'g-xl-' + Date.now() + '-' + idx,
+                  number,
+                  row: sector,
+                  area: Number.isFinite(areaRaw) && areaRaw > 0 ? areaRaw : null,
+                  registryCode,
+                  infoNote,
+                  ownerName,
+                  phone,
+                  paid,
+                  debt: paid ? 0 : debt,
+                  lastPaymentDate: paid ? new Date().toISOString().split('T')[0] : '',
+                  nextPaymentDate,
+                  docTitle,
+                  docImage: ''
+                });
+              }
+
+              importedCount += 1;
+            });
+          }
 
           if (!importedCount) {
-            showToast('Не найдено ни одной строки с заполненным полем «№ гаража».', 'error');
+            showToast('Не найдено ни одной строки с заполненным полем «№ бокса» / «№ гаража».', 'error');
             return;
           }
 
@@ -1448,7 +1648,7 @@
           renderStats();
           renderMyGarage();
           renderRegistry();
-          showToast(`Общая сводка загружена: обновлено/добавлено гаражей — ${importedCount}.`, 'success');
+          showToast(`Общая сводка загружена (${targetSheetName}): обновлено/добавлено гаражей — ${importedCount}.`, 'success');
         } catch (err) {
           showToast('Ошибка при чтении файла таблицы (.xlsx / .ods / .csv). Проверьте формат файла.', 'error');
         } finally {
