@@ -710,41 +710,41 @@
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <div>
                                 <label class="block text-xs font-bold text-slate-700 mb-1">Telegram Bot Token</label>
-                                <input type="text" id="setting-tg-token" onchange="saveNotificationSettings()" placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz" class="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
-                            </div>
-                            <div>
-                                <label class="block text-xs font-bold text-slate-700 mb-1">Ваш Chat ID (телефон председателя)</label>
-                                <input type="text" id="setting-tg-chatid" onchange="saveNotificationSettings()" placeholder="Например: 987654321" class="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
-                            </div>
-                        </div>
-
-                        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
-                            <span id="tg-status-text" class="text-xs text-slate-500">Если поля пустые, работает встроенная демонстрация уведомлений.</span>
-                            <button type="button" onclick="sendTestNotification()" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">
-                                <i class="fa-solid fa-paper-plane mr-1.5"></i>Отправить тестовое уведомление
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Смена PIN-кода администратора -->
+                    <!-- Смена PIN-кода / пароля администратора -->
                     <div class="border border-amber-200 bg-amber-50/40 rounded-2xl p-5 space-y-4">
                         <div class="flex items-start gap-3">
                             <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
                                 <i class="fa-solid fa-key text-base"></i>
                             </div>
                             <div>
-                                <h3 class="font-bold text-sm text-slate-900">PIN-код входа администратора</h3>
-                                <p class="text-xs text-slate-600 mt-0.5">Смените стартовый PIN-код на свой секретный код/пароль. Он сохраняется в локальном хранилище браузера.</p>
+                                <h3 class="font-bold text-sm text-slate-900">Смена пароля / PIN-кода администратора</h3>
+                                <p class="text-xs text-slate-600 mt-0.5">Введите текущий пароль (по умолчанию <strong class="font-mono">1234</strong>) и задайте новый пароль или PIN-код (от 4 символов).</p>
                             </div>
                         </div>
 
-                        <form onsubmit="handleChangePinSubmit(event)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
-                            <input type="password" id="new-admin-pin-input" required minlength="4" placeholder="Новый PIN-код или пароль (от 4 символов)" class="flex-1 px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
-                            <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer shrink-0">
-                                <i class="fa-solid fa-floppy-disk mr-1.5 text-amber-400"></i>Сохранить PIN-код
-                            </button>
+                        <form onsubmit="handleChangePinSubmit(event)" class="space-y-3">
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600 mb-1">Текущий пароль</label>
+                                    <input type="password" id="current-admin-pin-input" required minlength="4" placeholder="Текущий пароль" class="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600 mb-1">Новый пароль</label>
+                                    <input type="password" id="new-admin-pin-input" required minlength="4" placeholder="Новый (от 4 симв.)" class="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-bold uppercase tracking-wide text-slate-600 mb-1">Повторите пароль</label>
+                                    <input type="password" id="confirm-admin-pin-input" required minlength="4" placeholder="Повторите новый" class="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                <p id="pin-change-feedback" class="hidden text-xs font-semibold"></p>
+                                <button type="submit" class="ml-auto px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer shrink-0">
+                                    <i class="fa-solid fa-floppy-disk mr-1.5 text-amber-400"></i>Сменить пароль
+                                </button>
+                            </div>
                         </form>
-                        <p id="pin-change-feedback" class="hidden text-xs font-semibold text-emerald-700"></p>
                     </div>
 
                     <!-- Сброс демо-данных -->
@@ -1227,17 +1227,47 @@
                 openAdminLoginModal('settings');
                 return;
             }
-            const input = document.getElementById('new-admin-pin-input');
+            const currentInput = document.getElementById('current-admin-pin-input');
+            const newInput = document.getElementById('new-admin-pin-input');
+            const confirmInput = document.getElementById('confirm-admin-pin-input');
             const feedback = document.getElementById('pin-change-feedback');
-            const nextPin = input.value.trim();
-            if (nextPin.length < 4) return;
+
+            const currentPinVal = currentInput.value.trim();
+            const nextPin = newInput.value.trim();
+            const confirmPin = confirmInput.value.trim();
+
+            feedback.classList.remove('hidden', 'text-emerald-700', 'text-rose-600');
+
+            if (currentPinVal !== adminPin) {
+                feedback.textContent = 'Неверный текущий пароль. Попробуйте ещё раз.';
+                feedback.classList.add('text-rose-600');
+                currentInput.focus();
+                return;
+            }
+
+            if (nextPin.length < 4) {
+                feedback.textContent = 'Новый пароль должен содержать минимум 4 символа.';
+                feedback.classList.add('text-rose-600');
+                newInput.focus();
+                return;
+            }
+
+            if (nextPin !== confirmPin) {
+                feedback.textContent = 'Новый пароль и подтверждение не совпадают.';
+                feedback.classList.add('text-rose-600');
+                confirmInput.focus();
+                return;
+            }
 
             adminPin = nextPin;
             localStorage.setItem(STORAGE_KEYS.adminPin, adminPin);
-            input.value = '';
-            feedback.textContent = 'PIN-код администратора успешно обновлён и сохранён.';
-            feedback.classList.remove('hidden');
-            setTimeout(() => feedback.classList.add('hidden'), 4000);
+            currentInput.value = '';
+            newInput.value = '';
+            confirmInput.value = '';
+
+            feedback.textContent = 'Пароль администратора успешно изменён и сохранён.';
+            feedback.classList.add('text-emerald-700');
+            setTimeout(() => feedback.classList.add('hidden'), 4500);
         }
 
         function applyAccessControlUI() {
