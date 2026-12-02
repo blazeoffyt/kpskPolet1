@@ -141,6 +141,12 @@
             <button id="btn-delete-all-garages" onclick="openDeleteAllModal()" class="hidden px-3.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-sm font-semibold transition">
               Удалить все гаражи
             </button>
+            <div id="admin-bulk-pay-controls" class="hidden flex flex-wrap items-center gap-1.5">
+              <input id="bulk-pay-amount-input" type="number" min="0" step="0.01" placeholder="Сумма долга (₽), напр. 1" class="px-3 py-2 rounded-xl border border-slate-300 text-sm w-44 focus:outline-none focus:ring-2 focus:ring-emerald-500" />
+              <button type="button" onclick="payGaragesByExactAmount()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+                Отметить оплату по сумме
+              </button>
+            </div>
             <button id="btn-lock-admin" onclick="lockAdminRegistry()" class="hidden px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 text-sm font-semibold transition">
               Выйти из режима админа
             </button>
@@ -942,11 +948,12 @@
     function updateAdminUI() {
       document.getElementById('btn-add-garage').classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('btn-delete-all-garages').classList.toggle('hidden', !isAdminUnlocked);
+      document.getElementById('admin-bulk-pay-controls').classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('btn-lock-admin').classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('admin-pin-input').classList.toggle('hidden', isAdminUnlocked);
       document.querySelector('button[onclick="unlockAdminRegistry()"]').classList.toggle('hidden', isAdminUnlocked);
       document.getElementById('registry-privacy-note').textContent = isAdminUnlocked
-        ? 'Режим администратора: доступны полные данные владельцев, редактирование реестра, массовая загрузка таблицы Excel / ODS и фото документов.'
+        ? 'Режим администратора: доступны полные данные владельцев, редактирование реестра, массовая оплата по сумме, загрузка таблицы Excel / ODS и фото документов.'
         : 'Для гостей отображаются обезличенные сведения о гаражах и прикреплённых документах. Можно загрузить общую сводку Excel / ODS или войти как администратор для полного доступа.';
     }
 
@@ -1143,6 +1150,56 @@
       renderMyGarage();
       renderRegistry();
       showToast(`Оплата по гаражу №${garages[idx].number} подтверждена.`, 'success');
+    }
+
+    // Массовое погашение долга для всех неоплаченных гаражей с выбранной суммой долга
+    function payGaragesByExactAmount() {
+      if (!isAdminUnlocked) {
+        showToast('Только администратор может массово отмечать оплату.', 'error');
+        return;
+      }
+
+      const amountInput = document.getElementById('bulk-pay-amount-input');
+      const rawVal = String(amountInput?.value ?? '').trim().replace(',', '.');
+      const targetAmount = Number(rawVal);
+
+      if (!rawVal || !Number.isFinite(targetAmount) || targetAmount < 0) {
+        showToast('Введите корректную сумму долга в рублях (например: 1).', 'error');
+        return;
+      }
+
+      const todayStr = new Date().toISOString().split('T')[0];
+      const nextDate = new Date();
+      nextDate.setMonth(nextDate.getMonth() + 1);
+      const nextPaymentStr = nextDate.toISOString().split('T')[0];
+
+      let matchedCount = 0;
+      garages = garages.map((g) => {
+        const currentDebt = Number(g.debt) || 0;
+        const isCurrentlyUnpaid = !g.paid || currentDebt > 0;
+        if (isCurrentlyUnpaid && Math.abs(currentDebt - targetAmount) < 1e-6) {
+          matchedCount += 1;
+          return {
+            ...g,
+            paid: true,
+            debt: 0,
+            lastPaymentDate: todayStr,
+            nextPaymentDate: nextPaymentStr
+          };
+        }
+        return g;
+      });
+
+      if (matchedCount === 0) {
+        showToast(`Неоплаченных гаражей с долгом ${formatCurrency(targetAmount)} не найдено.`, 'info');
+        return;
+      }
+
+      saveGarages();
+      renderStats();
+      renderMyGarage();
+      renderRegistry();
+      showToast(`Отмечено оплаченными гаражей с долгом ${formatCurrency(targetAmount)}: ${matchedCount}.`, 'success');
     }
 
     function deleteGarage(id) {
