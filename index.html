@@ -1352,25 +1352,71 @@
 
     // Преобразование строки таблицы «БАЗА» (колонки: A=№п/п, B=ФИО, C=№ бокса, D=№ телефона, M=ИНФОРМАЦИЯ, далее взносы)
     function parseBaseMatrixRow(rowArr, headerMeta, rowIndex) {
-      const colB = String(rowArr[1] ?? '').trim();
-      const colC = String(rowArr[2] ?? '').trim();
-      const colD = String(rowArr[3] ?? '').trim();
-      const colM = String(rowArr[12] ?? '').trim();
+      if (!Array.isArray(rowArr)) return null;
 
-      const boxMatch = colC.match(/\d+[а-яА-Яa-zA-Z0-9-]*/);
-      const number = boxMatch ? boxMatch[0] : colC;
-      if (!number || !/\d/.test(number)) return null;
+      // Ищем колонку № бокса (обычно индекс 2 / C, но делаем запасной поиск по заголовку)
+      const boxColIdx =
+        typeof headerMeta?.boxColIdx === 'number' && headerMeta.boxColIdx >= 0
+          ? headerMeta.boxColIdx
+          : 2;
+      const fioColIdx =
+        typeof headerMeta?.fioColIdx === 'number' && headerMeta.fioColIdx >= 0
+          ? headerMeta.fioColIdx
+          : 1;
+      const phoneColIdx =
+        typeof headerMeta?.phoneColIdx === 'number' && headerMeta.phoneColIdx >= 0
+          ? headerMeta.phoneColIdx
+          : 3;
+      const infoColIdx =
+        typeof headerMeta?.infoColIdx === 'number' && headerMeta.infoColIdx >= 0
+          ? headerMeta.infoColIdx
+          : 12;
 
-      if (/^(№\s*бокса|бокс|гараж|фамилия|итого)/i.test(colC) || /^фамилия/i.test(colB)) {
+      const colB = String(rowArr[fioColIdx] ?? '').trim();
+      const colC = String(rowArr[boxColIdx] ?? '').trim();
+      const colD = String(rowArr[phoneColIdx] ?? '').trim();
+      const colM = String(rowArr[infoColIdx] ?? '').trim();
+
+      // Пропускаем явные строки заголовков и итогов, но НЕ пропускаем строки только из-за пустого ФИО или формата номера бокса
+      const combinedCheck = `${colB} ${colC}`.toLowerCase();
+      if (
+        /^(№\s*п\/п|№\s*бокса|бокс|гараж|фамилия,\s*имя,\s*отчество|итого|всего|налог на землю|членские взносы)/i.test(
+          colC
+        ) ||
+        /^(фамилия,\s*имя,\s*отчество|итого|всего)/i.test(colB) ||
+        combinedCheck.includes('№ телефона')
+      ) {
         return null;
       }
+
+      // Извлекаем номер бокса максимально мягко (включая номера с буквами, дробью, дефисом или просто текст/число в колонке C)
+      const boxMatch = colC.match(/\d+(?:\s*[-/]\s*\d+|\s*[а-яА-Яa-zA-Z]+)?/);
+      let number = boxMatch ? boxMatch[0].replace(/\s+/g, '') : colC.replace(/\s+/g, ' ').trim();
+
+      // Если в колонке C пусто, пробуем взять порядковый номер из колонки A (индекс 0), если в строке есть данные
+      const hasAnyData = rowArr.some((cell) => String(cell ?? '').trim() !== '');
+      if (!number && hasAnyData) {
+        const colA = String(rowArr[0] ?? '').trim();
+        if (/^\d+$/.test(colA)) {
+          number = colA;
+        }
+      }
+
+      if (!number) return null;
 
       const paymentsHistory = [];
       let totalDebt = 0;
       let latestDate = '';
+      const startChargeCol =
+        typeof headerMeta?.chargeStartCol === 'number' && headerMeta.chargeStartCol >= 0
+          ? headerMeta.chargeStartCol
+          : Math.max(25, Math.max(boxColIdx, fioColIdx, phoneColIdx, infoColIdx) + 1);
 
-      for (let c = 25; c < rowArr.length; c++) {
-        const parsedCell = parseMatrixChargeCell(rowArr[c], headerMeta[c] || `Графа ${c + 1}`);
+      for (let c = startChargeCol; c < rowArr.length; c++) {
+        const parsedCell = parseMatrixChargeCell(
+          rowArr[c],
+          headerMeta?.titles?.[c] || `Графа ${c + 1}`
+        );
         if (!parsedCell) continue;
         paymentsHistory.push(parsedCell);
         totalDebt += parsedCell.unpaidAmount;
@@ -1388,7 +1434,7 @@
       return {
         id: 'g-ods-' + rowIndex + '-' + number,
         number,
-        row: colC.replace(number, '').trim() || 'БАЗА',
+        row: colC && colC !== number ? colC : 'БАЗА',
         area: null,
         registryCode: '',
         infoNote: colM,
@@ -1548,29 +1594,97 @@
 
           const matrixRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
           const isBaseSheetLayout = matrixRows.some((r) => {
-            const c1 = String(r[1] ?? '').toLowerCase();
-            const c2 = String(r[2] ?? '').toLowerCase();
-            return c1.includes('фамилия') || c2.includes('бокс');
+            if (!Array.isArray(r)) return false;
+            return r.some((cell) => {
+              const txt = String(cell ?? '').toLowerCase();
+              return txt.includes('№ бокса') || txt.includes('фамилия') || txt.includes('налог на землю');
+            });
           });
 
           let importedCount = 0;
 
-          if (isBaseSheetLayout && matrixRows.length > 2) {
-            const headerMeta = [];
-            const maxCols = matrixRows.reduce((m, r) => Math.max(m, r.length), 0);
+          if (isBaseSheetLayout && matrixRows.length > 1) {
+            const titles = [];
+            const maxCols = matrixRows.reduce((m, r) => Math.max(m, Array.isArray(r) ? r.length : 0), 0);
+
+            // Определяем индексы ключевых колонок и строку начала данных
+            let boxColIdx = 2;
+            let fioColIdx = 1;
+            let phoneColIdx = 3;
+            let infoColIdx = 12;
+            let headerEndRow = 1;
+
+            for (let rIdx = 0; rIdx < Math.min(matrixRows.length, 8); rIdx++) {
+              const row = matrixRows[rIdx] || [];
+              let foundHeaderInRow = false;
+              for (let cIdx = 0; cIdx < row.length; cIdx++) {
+                const cellLower = String(row[cIdx] ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+                if (!cellLower) continue;
+                if (cellLower.includes('№ бокса') || cellLower === 'бокс' || cellLower.includes('№ гаража')) {
+                  boxColIdx = cIdx;
+                  foundHeaderInRow = true;
+                } else if (cellLower.includes('фамилия')) {
+                  fioColIdx = cIdx;
+                  foundHeaderInRow = true;
+                } else if (cellLower.includes('телефон')) {
+                  phoneColIdx = cIdx;
+                  foundHeaderInRow = true;
+                } else if (cellLower.includes('информация')) {
+                  infoColIdx = cIdx;
+                  foundHeaderInRow = true;
+                } else if (cellLower.includes('налог на землю') || cellLower.includes('членские взносы')) {
+                  foundHeaderInRow = true;
+                }
+              }
+              if (foundHeaderInRow) {
+                headerEndRow = Math.max(headerEndRow, rIdx);
+              }
+            }
+
+            // Если ниже строки заголовков идёт строка единиц/сумм/кварталов (например, "2016 г 1850 р." или "I кв."), захватываем и её
+            const maybeSubHeaderRow = matrixRows[headerEndRow + 1] || [];
+            const hasSubHeader = maybeSubHeaderRow.some((cell) => {
+              const s = String(cell ?? '').toLowerCase();
+              return (
+                s.includes('кв.') ||
+                /\b20\d{2}\s*г\b/.test(s) ||
+                /\b1850\b|\b600\b|\b1900\b|\b1800\b|\b265\b|\b507\b/.test(s)
+              );
+            });
+            const dataStartRow = hasSubHeader ? headerEndRow + 2 : headerEndRow + 1;
+
             let currentSection = '';
             for (let c = 0; c < maxCols; c++) {
               const secTitle = String(matrixRows[0]?.[c] ?? '').replace(/\s+/g, ' ').trim();
               if (secTitle) currentSection = secTitle;
-              const subTitle = String(matrixRows[1]?.[c] ?? '').replace(/\s+/g, ' ').trim();
-              headerMeta[c] = [currentSection, subTitle].filter(Boolean).join(' — ');
+              const subParts = [];
+              for (let r = 1; r < dataStartRow; r++) {
+                const part = String(matrixRows[r]?.[c] ?? '').replace(/\s+/g, ' ').trim();
+                if (part) subParts.push(part);
+              }
+              titles[c] = [currentSection, ...subParts].filter(Boolean).join(' — ');
             }
 
+            const chargeStartCol = Math.max(25, boxColIdx + 1);
+            const headerMeta = {
+              titles,
+              boxColIdx,
+              fioColIdx,
+              phoneColIdx,
+              infoColIdx,
+              chargeStartCol
+            };
+
+            // Собираем все записи из сводки в массив (без обрезки и отсева валидных строк)
+            const importedMap = new Map();
             matrixRows.forEach((rowArr, idx) => {
-              if (idx < 2 || !Array.isArray(rowArr)) return;
+              if (idx < dataStartRow || !Array.isArray(rowArr)) return;
               const parsedGarage = parseBaseMatrixRow(rowArr, headerMeta, idx);
               if (!parsedGarage) return;
+              importedMap.set(parsedGarage.number.toLowerCase(), parsedGarage);
+            });
 
+            importedMap.forEach((parsedGarage) => {
               const existingIdx = garages.findIndex(
                 (item) => String(item.number).trim().toLowerCase() === parsedGarage.number.toLowerCase()
               );
@@ -1590,7 +1704,7 @@
                   paymentsHistory: parsedGarage.paymentsHistory
                 };
               } else {
-                garages.unshift(parsedGarage);
+                garages.push(parsedGarage);
               }
               importedCount += 1;
             });
@@ -1656,7 +1770,7 @@
                   docTitle: docTitle || garages[existingIdx].docTitle
                 };
               } else {
-                garages.unshift({
+                garages.push({
                   id: 'g-xl-' + Date.now() + '-' + idx,
                   number,
                   row: sector,
