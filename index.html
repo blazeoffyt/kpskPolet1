@@ -223,7 +223,7 @@
             </div>
           </div>
           <p class="text-xs text-slate-500">
-            В таблице поддерживаются колонки: № гаража, Ряд, Площадь, Реестровый номер, ФИО владельца, Телефон, Оплачено, Долг, Следующая оплата, Документ.
+            В таблице поддерживаются колонки: № бокса, Фамилия Имя Отчество, № телефона, ИНФОРМАЦИЯ, а также ячейки с суммами и датами по налогу на землю и членским взносам (в т.ч. формат таблицы «БАЗА»).
           </p>
         </div>
 
@@ -743,11 +743,11 @@
         : `
           <div class="mt-4 p-4 rounded-xl bg-slate-50 border border-dashed border-slate-300 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div class="text-xs text-slate-500">
-            В таблице поддерживаются колонки: № бокса, Фамилия Имя Отчество, № телефона, ИНФОРМАЦИЯ, а также ячейки с суммами и датами по налогу на землю и членским взносам (в т.ч. формат таблицы «БАЗА»).
-          </div>
-        </div>
-
-        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              Фото документа для этого гаража пока не прикреплено. Вы можете добавить его при редактировании карточки или при регистрации.
+            </div>
+            <button onclick="openGarageModal('${g.id}')" class="px-3.5 py-2 rounded-xl bg-white border border-slate-300 hover:bg-slate-100 text-slate-800 text-xs font-semibold transition shrink-0">
+              Прикрепить фото документа
+            </button>
           </div>
         `;
 
@@ -880,8 +880,8 @@
       document.getElementById('admin-pin-input').classList.toggle('hidden', isAdminUnlocked);
       document.querySelector('button[onclick="unlockAdminRegistry()"]').classList.toggle('hidden', isAdminUnlocked);
       document.getElementById('registry-privacy-note').textContent = isAdminUnlocked
-        ? 'Режим администратора: доступны полные данные владельцев, редактирование реестра, массовая загрузка таблицы Excel и фото документов.'
-        : 'Для гостей отображаются обезличенные сведения о гаражах и прикреплённых документах. Можно загрузить общую сводку Excel или войти как администратор для полного доступа.';
+        ? 'Режим администратора: доступны полные данные владельцев, редактирование реестра, массовая загрузка таблицы Excel / ODS и фото документов.'
+        : 'Для гостей отображаются обезличенные сведения о гаражах и прикреплённых документах. Можно загрузить общую сводку Excel / ODS или войти как администратор для полного доступа.';
     }
 
     // Отрисовка реестра гаражей и документов
@@ -1327,7 +1327,6 @@
         if (iso) datesFound.push(iso);
       }
 
-      // Извлекаем числа (исключая фрагменты дат)
       const withoutDates = rawText.replace(dateRegex, ' ');
       const numMatches = withoutDates.match(/\d+(?:[.,]\d+)?/g) || [];
       const amounts = numMatches
@@ -1337,8 +1336,6 @@
       const totalAmount = amounts.reduce((acc, n) => acc + n, 0);
       const hasDate = datesFound.length > 0;
       const lastDate = datesFound.length ? datesFound[datesFound.length - 1] : '';
-
-      // Если есть сумма, но нет даты оплаты и нет льготы — считаем потенциальной неоплатой/долгом
       const unpaidAmount = !isPrivilege && !hasDate && totalAmount > 0 ? totalAmount : 0;
 
       return {
@@ -1355,16 +1352,15 @@
 
     // Преобразование строки таблицы «БАЗА» (колонки: A=№п/п, B=ФИО, C=№ бокса, D=№ телефона, M=ИНФОРМАЦИЯ, далее взносы)
     function parseBaseMatrixRow(rowArr, headerMeta, rowIndex) {
-      const colB = String(rowArr[1] ?? '').trim(); // Фамилия, Имя, Отчество
-      const colC = String(rowArr[2] ?? '').trim(); // № бокса
-      const colD = String(rowArr[3] ?? '').trim(); // № телефона
-      const colM = String(rowArr[12] ?? '').trim(); // ИНФОРМАЦИЯ
+      const colB = String(rowArr[1] ?? '').trim();
+      const colC = String(rowArr[2] ?? '').trim();
+      const colD = String(rowArr[3] ?? '').trim();
+      const colM = String(rowArr[12] ?? '').trim();
 
       const boxMatch = colC.match(/\d+[а-яА-Яa-zA-Z0-9-]*/);
       const number = boxMatch ? boxMatch[0] : colC;
       if (!number || !/\d/.test(number)) return null;
 
-      // Пропускаем строки-заголовки
       if (/^(№\s*бокса|бокс|гараж|фамилия|итого)/i.test(colC) || /^фамилия/i.test(colB)) {
         return null;
       }
@@ -1373,7 +1369,6 @@
       let totalDebt = 0;
       let latestDate = '';
 
-      // Сканируем колонки с начислениями/взносами (начиная с 25-й колонки / Z и далее)
       for (let c = 25; c < rowArr.length; c++) {
         const parsedCell = parseMatrixChargeCell(rowArr[c], headerMeta[c] || `Графа ${c + 1}`);
         if (!parsedCell) continue;
@@ -1409,49 +1404,98 @@
       };
     }
 
-    // Скачивание готового шаблона Excel для заполнения гаражей
+    // Скачивание шаблона таблицы .ods в формате «БАЗА» по образцу пользователя
     function downloadExcelTemplate() {
       if (!window.XLSX) {
-        showToast('Библиотека Excel не загрузилась. Проверьте подключение к сети.', 'error');
+        showToast('Библиотека таблиц не загрузилась. Проверьте подключение к сети.', 'error');
         return;
       }
 
-      const nextMonth = new Date();
-      nextMonth.setMonth(nextMonth.getMonth() + 1);
-      const sampleDate = nextMonth.toISOString().split('T')[0];
+      const totalCols = 43; // A .. AQ
+      const makeRow = () => Array.from({ length: totalCols }, () => '');
 
-      const rows = [
-        {
-          '№ гаража': '101',
-          'Ряд': 'Ряд А',
-          'Площадь (м²)': 24.5,
-          'Реестровый номер': '50:21:0040102:101',
-          'ФИО владельца': 'Соколов Пётр Сергеевич',
-          'Телефон': '+7 (915) 222-33-44',
-          'Оплачено': 'Да',
-          'Долг (₽)': 0,
-          'Следующая оплата': sampleDate,
-          'Название документа': 'Выписка из реестра №101'
-        },
-        {
-          '№ гаража': '102',
-          'Ряд': 'Ряд А',
-          'Площадь (м²)': 22.0,
-          'Реестровый номер': '50:21:0040102:102',
-          'ФИО владельца': 'Волкова Анна Дмитриевна',
-          'Телефон': '+7 (916) 333-44-55',
-          'Оплачено': 'Нет',
-          'Долг (₽)': 2500,
-          'Следующая оплата': sampleDate,
-          'Название документа': 'Свидетельство о членстве №102'
-        }
-      ];
+      const row0 = makeRow();
+      row0[1] = 'Фамилия, Имя, Отчество';
+      row0[2] = '№ бокса';
+      row0[3] = '№ телефона';
+      row0[12] = 'ИНФОРМАЦИЯ';
+      row0[25] = 'Налог на землю';
+      row0[31] = 'Членские взносы 2021 год';
+      row0[35] = 'За прокладку кабеля';
+      row0[36] = 'Членские взносы 2022 год';
+      row0[40] = 'Членские взносы 2023 год';
 
-      const ws = XLSX.utils.json_to_sheet(rows);
+      const row1 = makeRow();
+      row1[0] = '№ п/п';
+      row1[25] = '2016 г 1850 р.';
+      row1[26] = '2017 г 600 р.';
+      row1[27] = '2018-2019 гг 1900 р.';
+      row1[28] = '2020-2021 гг 1800 р.';
+      row1[29] = '2022 г 265 р.';
+      row1[30] = '2023 г 507 р.';
+      row1[31] = 'I кв.';
+      row1[32] = 'II кв.';
+      row1[33] = 'III кв.';
+      row1[34] = 'IV кв.';
+      row1[36] = 'I кв.';
+      row1[37] = 'II кв.';
+      row1[38] = 'III кв.';
+      row1[39] = 'IV кв.';
+      row1[40] = 'I кв.';
+      row1[41] = 'II кв.';
+
+      const sample1 = makeRow();
+      sample1[0] = 1;
+      sample1[1] = 'Кленина Марина Викторовна';
+      sample1[2] = '270';
+      sample1[3] = '8(915)053-46-87';
+      sample1[12] = '8(915)053-46-87';
+      sample1[25] = '1850\n31.10.18';
+      sample1[26] = '600\n11.08.19';
+      sample1[27] = '1852\n13.02.21';
+      sample1[28] = '1800\n30.03.23';
+      sample1[29] = '265\n24.07.23';
+      sample1[31] = '148\n13.02.21\n+1852';
+      sample1[32] = '2000\n09.09.21';
+      sample1[33] = '148\n09.09.21\n2852';
+      sample1[34] = '3000\n10.08.22';
+      sample1[35] = '1200\n09.09.21';
+      sample1[36] = '3000\n10.08.22';
+      sample1[37] = '3000\n10.08.22';
+      sample1[38] = '3000\n28.03.23';
+      sample1[39] = '3000\n28.03.23';
+      sample1[40] = '3000\n24.07.23';
+      sample1[41] = '3000\n24.07.23';
+
+      const sample2 = makeRow();
+      sample2[0] = 2;
+      sample2[1] = 'Сидоров Валерий Алексеевич ИНВАЛИД';
+      sample2[2] = '271';
+      sample2[3] = '8(925)904-03-02';
+      sample2[12] = '8(925)904-03-02\nСергей сын льгота';
+      sample2[25] = 'ИНВАЛИД';
+      sample2[26] = 'ИНВАЛИД';
+      sample2[27] = 'ИНВАЛИД';
+      sample2[28] = '1800\n30.03.22';
+      sample2[29] = 'ИНВАЛИД';
+      sample2[30] = 'ИНВАЛИД';
+      sample2[31] = '2000\n15.11.21';
+      sample2[32] = '2000\n15.11.21';
+      sample2[33] = '3000\n15.11.21\n2852';
+      sample2[34] = '3000\n15.11.21';
+      sample2[35] = '1200\n01.10.20';
+      sample2[36] = '3000\n08.08.22';
+      sample2[37] = '3000\n08.08.22';
+      sample2[38] = '3000\n10.01.23';
+      sample2[39] = '3000\n10.01.23';
+      sample2[40] = '3000\n18.09.23';
+      sample2[41] = '3000\n18.09.23';
+
+      const ws = XLSX.utils.aoa_to_sheet([row0, row1, sample1, sample2]);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Сводка гаражей');
-      XLSX.writeFile(wb, 'kpsk_polet1_summary_template.xlsx');
-      showToast('Шаблон общей сводки скачан (kpsk_polet1_summary_template.xlsx).', 'success');
+      XLSX.utils.book_append_sheet(wb, ws, 'БАЗА');
+      XLSX.writeFile(wb, 'kpsk_polet1_shablon_BAZA.ods', { bookType: 'ods' });
+      showToast('Шаблон по образцу скачан (kpsk_polet1_shablon_BAZA.ods, лист «БАЗА»).', 'success');
     }
 
     // Выгрузка текущего реестра в Excel
@@ -1481,7 +1525,7 @@
       showToast('Реестр выгружен в файл Excel.', 'success');
     }
 
-    // Загрузка и обновление данных реестра из файла Excel / CSV
+    // Загрузка и обновление данных реестра из файла Excel / ODS / CSV
     function handleExcelImport(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
@@ -1496,15 +1540,12 @@
       reader.onload = function (e) {
         try {
           const data = new Uint8Array(e.target.result);
-          // Читаем книги Excel (.xlsx, .xls, .csv) и OpenDocument (.ods)
           const workbook = XLSX.read(data, { type: 'array' });
-          // Предпочитаем лист «БАЗА», если он есть в книге (как в таблице OpenOffice Calc)
           const targetSheetName =
             workbook.SheetNames.find((name) => String(name).trim().toLowerCase() === 'база') ||
             workbook.SheetNames[0];
           const worksheet = workbook.Sheets[targetSheetName];
 
-          // Проверяем, оформлен ли лист как таблица «БАЗА» с № бокса в 3-й колонке (индекс 2) и ФИО во 2-й (индекс 1)
           const matrixRows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
           const isBaseSheetLayout = matrixRows.some((r) => {
             const c1 = String(r[1] ?? '').toLowerCase();
@@ -1515,7 +1556,6 @@
           let importedCount = 0;
 
           if (isBaseSheetLayout && matrixRows.length > 2) {
-            // Собираем подписи столбцов из верхних строк заголовка (например, «Налог на землю 2016 г», «Членские взносы 2021 год I кв.»)
             const headerMeta = [];
             const maxCols = matrixRows.reduce((m, r) => Math.max(m, r.length), 0);
             let currentSection = '';
