@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>КПСК «Полёт-1» — Личный кабинет и реестр гаражей</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -120,6 +121,16 @@
           </div>
 
           <div class="flex flex-wrap items-center gap-2" id="admin-auth-controls">
+            <button onclick="downloadExcelTemplate()" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-sm font-semibold transition">
+              Шаблон Excel
+            </button>
+            <button onclick="exportRegistryToExcel()" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-sm font-semibold transition">
+              Выгрузить в Excel
+            </button>
+            <label id="btn-import-excel" class="hidden cursor-pointer px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition">
+              Загрузить из Excel
+              <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelImport(event)" class="hidden" />
+            </label>
             <input id="admin-pin-input" type="password" placeholder="Пароль / PIN (по умолч. 1234)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-sky-500" />
             <button onclick="unlockAdminRegistry()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
               Войти как админ
@@ -198,6 +209,23 @@
         <p class="text-sm text-slate-500">
           Проверьте работу уведомлений о сроках следующей оплаты или сбросьте демо-данные реестра в браузере.
         </p>
+
+        <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-sm font-semibold text-slate-800">Обмен таблицей Excel (.xlsx / .csv)</span>
+            <div class="flex items-center gap-2">
+              <button type="button" onclick="downloadExcelTemplate()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
+                Скачать шаблон
+              </button>
+              <button type="button" onclick="exportRegistryToExcel()" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition">
+                Экспорт в Excel
+              </button>
+            </div>
+          </div>
+          <p class="text-xs text-slate-500">
+            В таблице поддерживаются колонки: № гаража, Ряд, Площадь, Реестровый номер, ФИО владельца, Телефон, Оплачено, Долг, Следующая оплата, Документ.
+          </p>
+        </div>
 
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
           <div class="flex items-center justify-between">
@@ -808,6 +836,7 @@
     }
 
     function updateAdminUI() {
+      document.getElementById('btn-import-excel')?.classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('btn-add-garage').classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('btn-lock-admin').classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('admin-pin-input').classList.toggle('hidden', isAdminUnlocked);
@@ -1210,6 +1239,217 @@
 
     function closeDocViewer() {
       document.getElementById('doc-viewer-modal').classList.add('hidden');
+    }
+
+    // Преобразование даты или Excel-серийного числа в формат YYYY-MM-DD
+    function normalizeDateValue(raw) {
+      if (!raw && raw !== 0) return '';
+      if (typeof raw === 'number' && window.XLSX && XLSX.SSF && XLSX.SSF.parse_date_code) {
+        const parsed = XLSX.SSF.parse_date_code(raw);
+        if (parsed && parsed.y && parsed.m && parsed.d) {
+          const mm = String(parsed.m).padStart(2, '0');
+          const dd = String(parsed.d).padStart(2, '0');
+          return `${parsed.y}-${mm}-${dd}`;
+        }
+      }
+      const str = String(raw).trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(str)) return str;
+      const ruMatch = str.match(/^(\d{1,2})[./-](\d{1,2})[./-](\d{4})$/);
+      if (ruMatch) {
+        const dd = ruMatch[1].padStart(2, '0');
+        const mm = ruMatch[2].padStart(2, '0');
+        return `${ruMatch[3]}-${mm}-${dd}`;
+      }
+      const dt = new Date(str);
+      if (!Number.isNaN(dt.getTime())) {
+        return dt.toISOString().split('T')[0];
+      }
+      return '';
+    }
+
+    // Скачивание готового шаблона Excel для заполнения гаражей
+    function downloadExcelTemplate() {
+      if (!window.XLSX) {
+        showToast('Библиотека Excel не загрузилась. Проверьте подключение к сети.', 'error');
+        return;
+      }
+
+      const nextMonth = new Date();
+      nextMonth.setMonth(nextMonth.getMonth() + 1);
+      const sampleDate = nextMonth.toISOString().split('T')[0];
+
+      const rows = [
+        {
+          '№ гаража': '101',
+          'Ряд': 'Ряд А',
+          'Площадь (м²)': 24.5,
+          'Реестровый номер': '50:21:0040102:101',
+          'ФИО владельца': 'Соколов Пётр Сергеевич',
+          'Телефон': '+7 (915) 222-33-44',
+          'Оплачено': 'Да',
+          'Долг (₽)': 0,
+          'Следующая оплата': sampleDate,
+          'Название документа': 'Выписка из реестра №101'
+        }
+      ];
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Гаражи');
+      XLSX.writeFile(wb, 'kpsk_polet1_template.xlsx');
+      showToast('Шаблон Excel скачан (kpsk_polet1_template.xlsx).', 'success');
+    }
+
+    // Выгрузка текущего реестра в Excel
+    function exportRegistryToExcel() {
+      if (!window.XLSX) {
+        showToast('Библиотека Excel не загрузилась. Проверьте подключение к сети.', 'error');
+        return;
+      }
+
+      const rows = garages.map((g) => ({
+        '№ гаража': g.number || '',
+        'Ряд': g.row || '',
+        'Площадь (м²)': g.area ?? '',
+        'Реестровый номер': g.registryCode || '',
+        'ФИО владельца': isAdminUnlocked ? (g.ownerName || '') : 'Скрыто',
+        'Телефон': isAdminUnlocked ? (g.phone || '') : 'Скрыто',
+        'Оплачено': g.paid && (Number(g.debt) || 0) === 0 ? 'Да' : 'Нет',
+        'Долг (₽)': Number(g.debt) || 0,
+        'Следующая оплата': g.nextPaymentDate || '',
+        'Название документа': g.docTitle || ''
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(rows);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, 'Реестр КПСК Полёт-1');
+      XLSX.writeFile(wb, 'kpsk_polet1_registry.xlsx');
+      showToast('Реестр выгружен в файл Excel.', 'success');
+    }
+
+    // Загрузка и обновление данных реестра из файла Excel / CSV
+    function handleExcelImport(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+
+      if (!isAdminUnlocked) {
+        showToast('Сначала войдите в режим администратора для импорта Excel.', 'error');
+        event.target.value = '';
+        return;
+      }
+
+      if (!window.XLSX) {
+        showToast('Библиотека Excel не загрузилась. Проверьте подключение к сети.', 'error');
+        event.target.value = '';
+        return;
+      }
+
+      const reader = new FileReader();
+      reader.onload = function (e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheetName = workbook.SheetNames[0];
+          const worksheet = workbook.Sheets[firstSheetName];
+          const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
+
+          if (!rawRows.length) {
+            showToast('В выбранном файле Excel нет строк с данными.', 'error');
+            return;
+          }
+
+          let importedCount = 0;
+
+          rawRows.forEach((rowObj, idx) => {
+            const pick = (keys) => {
+              for (const k of keys) {
+                if (rowObj[k] !== undefined && rowObj[k] !== null && String(rowObj[k]).trim() !== '') {
+                  return rowObj[k];
+                }
+              }
+              return '';
+            };
+
+            const number = String(pick(['№ гаража', 'Номер гаража', 'Гараж', 'number', 'Number'])).trim();
+            if (!number) return;
+
+            const sector = String(pick(['Ряд', 'Ряд / сектор', 'Сектор', 'row', 'Row'])).trim();
+            const areaRaw = parseFloat(String(pick(['Площадь (м²)', 'Площадь', 'area', 'Area'])).replace(',', '.'));
+            const registryCode = String(pick(['Реестровый номер', 'Реестр', 'Кадастровый №', 'registryCode'])).trim();
+            const ownerName = String(pick(['ФИО владельца', 'ФИО', 'Владелец', 'ownerName'])).trim() || `Владелец гаража №${number}`;
+            const phone = String(pick(['Телефон', 'Тел', 'phone', 'Phone'])).trim();
+            const debt = Math.max(0, Number(String(pick(['Долг (₽)', 'Долг', 'Задолженность', 'debt'])).replace(/[^\d.-]/g, '')) || 0);
+            const paidRaw = String(pick(['Оплачено', 'Статус', 'paid'])).trim().toLowerCase();
+            const paid =
+              debt === 0 &&
+              (paidRaw === '' ||
+                paidRaw === 'да' ||
+                paidRaw === 'оплачено' ||
+                paidRaw === 'true' ||
+                paidRaw === '1');
+
+            const nextPaymentRaw = pick(['Следующая оплата', 'Дата следующей оплаты', 'След. оплата', 'nextPaymentDate']);
+            const nextPaymentDate = normalizeDateValue(nextPaymentRaw) || new Date().toISOString().split('T')[0];
+            const docTitle = String(pick(['Название документа', 'Документ', 'docTitle'])).trim();
+
+            const existingIdx = garages.findIndex(
+              (item) => String(item.number).trim().toLowerCase() === number.toLowerCase()
+            );
+
+            if (existingIdx !== -1) {
+              garages[existingIdx] = {
+                ...garages[existingIdx],
+                number,
+                row: sector || garages[existingIdx].row,
+                area: Number.isFinite(areaRaw) && areaRaw > 0 ? areaRaw : garages[existingIdx].area,
+                registryCode: registryCode || garages[existingIdx].registryCode,
+                ownerName,
+                phone: phone || garages[existingIdx].phone,
+                paid,
+                debt: paid ? 0 : debt,
+                nextPaymentDate,
+                docTitle: docTitle || garages[existingIdx].docTitle
+              };
+            } else {
+              garages.unshift({
+                id: 'g-xl-' + Date.now() + '-' + idx,
+                number,
+                row: sector,
+                area: Number.isFinite(areaRaw) && areaRaw > 0 ? areaRaw : null,
+                registryCode,
+                ownerName,
+                phone,
+                paid,
+                debt: paid ? 0 : debt,
+                lastPaymentDate: paid ? new Date().toISOString().split('T')[0] : '',
+                nextPaymentDate,
+                docTitle,
+                docImage: ''
+              });
+            }
+
+            importedCount += 1;
+          });
+
+          if (!importedCount) {
+            showToast('Не найдено ни одной строки с заполненным полем «№ гаража».', 'error');
+            return;
+          }
+
+          selectedMyGarageId = garages[0]?.id || null;
+          saveGarages();
+          renderStats();
+          renderMyGarage();
+          renderRegistry();
+          showToast(`Загружено и обновлено записей из Excel: ${importedCount}.`, 'success');
+        } catch (err) {
+          showToast('Ошибка при чтении файла Excel. Проверьте формат файла.', 'error');
+        } finally {
+          event.target.value = '';
+        }
+      };
+
+      reader.readAsArrayBuffer(file);
     }
 
     // Смена пароля администратора
