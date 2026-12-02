@@ -122,14 +122,14 @@
 
           <div class="flex flex-wrap items-center gap-2" id="admin-auth-controls">
             <button onclick="downloadExcelTemplate()" class="px-3.5 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-sm font-semibold transition">
-              Шаблон Excel
+              Шаблон Excel / ODS
             </button>
             <button onclick="exportRegistryToExcel()" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-sm font-semibold transition">
               Выгрузить в Excel
             </button>
             <label id="btn-import-excel" class="cursor-pointer px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition">
-              Загрузить сводку из Excel
-              <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelImport(event)" class="hidden" />
+              Загрузить сводку (Excel / ODS)
+              <input id="excel-file-input" type="file" accept=".xlsx,.xls,.ods,.csv" onchange="handleExcelImport(event)" class="hidden" />
             </label>
             <input id="admin-pin-input" type="password" placeholder="Пароль / PIN (по умолч. 1234)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-sky-500" />
             <button onclick="unlockAdminRegistry()" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
@@ -212,7 +212,7 @@
 
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
-            <span class="text-sm font-semibold text-slate-800">Обмен таблицей Excel (.xlsx / .csv)</span>
+            <span class="text-sm font-semibold text-slate-800">Обмен таблицей (.xlsx / .ods / .csv)</span>
             <div class="flex items-center gap-2">
               <button type="button" onclick="downloadExcelTemplate()" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
                 Скачать шаблон
@@ -1354,6 +1354,7 @@
       reader.onload = function (e) {
         try {
           const data = new Uint8Array(e.target.result);
+          // Читаем книги Excel (.xlsx, .xls, .csv) и OpenDocument (.ods)
           const workbook = XLSX.read(data, { type: 'array' });
           const firstSheetName = workbook.SheetNames[0];
           const worksheet = workbook.Sheets[firstSheetName];
@@ -1449,7 +1450,7 @@
           renderRegistry();
           showToast(`Общая сводка загружена: обновлено/добавлено гаражей — ${importedCount}.`, 'success');
         } catch (err) {
-          showToast('Ошибка при чтении файла Excel. Проверьте формат файла.', 'error');
+          showToast('Ошибка при чтении файла таблицы (.xlsx / .ods / .csv). Проверьте формат файла.', 'error');
         } finally {
           event.target.value = '';
         }
