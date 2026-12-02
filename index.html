@@ -1,0 +1,2804 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>КПСК «Полёт-1» — Портал учёта гаражей и платежей</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#172033',
+                            950: '#0a0f1d',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9;
+        }
+        /* Плавные анимации для уведомлений и модальных окон */
+        @keyframes slideDownBounce {
+            0% { transform: translateY(-120%) scale(0.95); opacity: 0; }
+            70% { transform: translateY(8px) scale(1.01); opacity: 1; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+        .phone-toast-enter {
+            animation: slideDownBounce 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+        /* Стилизация скроллбара */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f5f9;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Симуляция Push-уведомления на экране смартфона председателя -->
+    <div id="phone-toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 pointer-events-none flex flex-col gap-3"></div>
+
+    <!-- Шапка портала -->
+    <header class="bg-slate-900 text-white shadow-lg sticky top-0 z-30 border-b border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex items-center justify-between h-16 sm:h-20 gap-2">
+                <!-- Логотип и название -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 sm:w-12 sm:h-12 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-md shadow-blue-500/20 shrink-0">
+                        <i class="fa-solid fa-warehouse text-white text-lg sm:text-xl"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h1 class="text-lg sm:text-xl font-extrabold tracking-tight text-white">КПСК «Полёт-1»</h1>
+                            <span class="hidden md:inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-500/20 text-blue-300 border border-blue-400/30">
+                                Учётная система
+                            </span>
+                        </div>
+                        <p class="text-xs text-slate-400 hidden sm:block">КПСК «Полёт-1» • Контроль взносов и реестр гаражей</p>
+                    </div>
+                </div>
+
+                <!-- Правая часть: Кнопка быстрой регистрации + Колокольчик уведомлений -->
+                <div class="flex items-center gap-2 sm:gap-3">
+                    <!-- Индикатор текущего режима доступа -->
+                    <div id="role-status-pill" class="hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700">
+                        <i class="fa-solid fa-lock text-amber-400"></i>
+                        <span>Гость / Владелец</span>
+                    </div>
+
+                    <button onclick="openRegisterModal()" class="inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer">
+                        <i class="fa-solid fa-user-plus"></i>
+                        <span>Вписать свой гараж</span>
+                    </button>
+
+                    <!-- Кнопка добавления гаража и владельца (доступна для администратора) -->
+                    <button onclick="openAdminGarageModal()" id="header-add-garage-btn" class="hidden inline-flex items-center gap-2 px-3.5 py-2 sm:px-4 sm:py-2.5 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer">
+                        <i class="fa-solid fa-plus-circle"></i>
+                        <span>Добавить гараж и владельца</span>
+                    </button>
+
+                    <!-- Кнопка входа / выхода администратора -->
+                    <button onclick="handleAdminAuthButtonClick()" id="admin-auth-btn" class="inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer" title="Вход для председателя / администратора">
+                        <i class="fa-solid fa-key"></i>
+                        <span id="admin-auth-btn-text" class="hidden sm:inline">Войти как администратор</span>
+                    </button>
+
+                    <!-- Колокольчик уведомлений -->
+                    <div class="relative">
+                        <button onclick="toggleNotificationsDropdown()" id="notif-bell-btn" class="relative p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 transition border border-slate-700 cursor-pointer" title="Уведомления на телефон председателя">
+                            <i class="fa-solid fa-bell text-base sm:text-lg"></i>
+                            <span id="notif-badge" class="hidden absolute -top-1.5 -right-1.5 min-w-[20px] h-5 px-1 rounded-full bg-rose-500 text-white text-[11px] font-bold flex items-center justify-center shadow">0</span>
+                        </button>
+
+                        <!-- Выпадающий журнал уведомлений -->
+                        <div id="notif-dropdown" class="hidden absolute right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 text-slate-800 z-40 overflow-hidden">
+                            <div class="px-4 py-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                <div class="flex items-center gap-2">
+                                    <i class="fa-solid fa-mobile-screen-button text-blue-600"></i>
+                                    <span class="font-bold text-sm">Уведомления на телефон</span>
+                                </div>
+                                <button onclick="markAllNotificationsRead()" class="text-xs text-blue-600 hover:text-blue-800 font-medium cursor-pointer">Прочитать все</button>
+                            </div>
+                            <div id="notif-list" class="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                                <!-- Список уведомлений рендерится из JS -->
+                            </div>
+                            <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-200 text-center">
+                                <button onclick="switchTab('settings'); toggleNotificationsDropdown(false);" class="text-xs font-semibold text-slate-600 hover:text-blue-600 cursor-pointer">
+                                    <i class="fa-brands fa-telegram text-sky-500 mr-1"></i> Настроить отправку в Telegram
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Вкладки навигации -->
+            <nav class="flex gap-1 sm:gap-2 overflow-x-auto pb-0 pt-1 no-scrollbar border-t border-slate-800/80">
+                <button onclick="switchTab('my-garage')" id="tab-btn-my-garage" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-blue-500 text-white bg-slate-800/60 whitespace-nowrap flex items-center gap-2 transition cursor-pointer">
+                    <i class="fa-solid fa-house-user text-emerald-400"></i>
+                    <span>Мой гараж и оплата</span>
+                </button>
+                <button onclick="switchTab('registry')" id="tab-btn-registry" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-400 hover:text-white hover:bg-slate-800/40 whitespace-nowrap flex items-center gap-2 transition cursor-pointer">
+                    <i class="fa-solid fa-list-check text-blue-400"></i>
+                    <span>Реестр и оплаты</span>
+                    <i id="tab-lock-registry" class="fa-solid fa-lock text-[11px] text-amber-400"></i>
+                </button>
+                <button onclick="switchTab('register')" id="tab-btn-register" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-400 hover:text-white hover:bg-slate-800/40 whitespace-nowrap flex items-center gap-2 transition cursor-pointer">
+                    <i class="fa-solid fa-id-card text-emerald-400"></i>
+                    <span>Регистрация владельца</span>
+                </button>
+                <button onclick="switchTab('ai')" id="tab-btn-ai" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-400 hover:text-white hover:bg-slate-800/40 whitespace-nowrap flex items-center gap-2 transition cursor-pointer">
+                    <i class="fa-solid fa-robot text-indigo-400"></i>
+                    <span>ИИ-помощник председателя</span>
+                    <span class="px-1.5 py-0.2 text-[10px] font-bold uppercase rounded bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">AI</span>
+                    <i id="tab-lock-ai" class="fa-solid fa-lock text-[11px] text-amber-400"></i>
+                </button>
+                <button onclick="switchTab('settings')" id="tab-btn-settings" class="tab-btn px-3.5 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-400 hover:text-white hover:bg-slate-800/40 whitespace-nowrap flex items-center gap-2 transition cursor-pointer">
+                    <i class="fa-solid fa-bell-concierge text-amber-400"></i>
+                    <span>Настройки уведомлений</span>
+                    <i id="tab-lock-settings" class="fa-solid fa-lock text-[11px] text-amber-400"></i>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+        <!-- Плашка статуса доступа для посетителей -->
+        <div id="guest-access-banner" class="mb-5 bg-amber-50 border border-amber-200 text-amber-950 rounded-2xl px-4 py-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-xs">
+            <div class="flex items-center gap-2.5 text-xs sm:text-sm">
+                <i class="fa-solid fa-shield-halved text-amber-600 text-base shrink-0"></i>
+                <span><strong>Режим гостя / владельца:</strong> чужие ФИО, телефоны, долги и чужие гаражи скрыты. Вы можете проверить свой гараж во вкладке <strong>«Мой гараж и оплата»</strong> или вписать свой гараж. Изменение данных доступно администратору по PIN-коду.</span>
+            </div>
+            <button onclick="openAdminLoginModal()" class="px-3.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shrink-0 transition cursor-pointer">
+                <i class="fa-solid fa-key mr-1 text-amber-400"></i>Войти по PIN-коду
+            </button>
+        </div>
+
+        <!-- ВКЛАДКА 0: МОЙ ГАРАЖ И ОПЛАТА (ЛИЧНЫЙ КАБИНЕТ ВЛАДЕЛЬЦА) -->
+        <section id="tab-my-garage" class="space-y-6">
+            <div class="bg-gradient-to-r from-slate-900 via-slate-850 to-indigo-950 rounded-2xl p-5 sm:p-6 text-white shadow-md border border-slate-700/80">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                    <div class="space-y-1.5 max-w-2xl">
+                        <div class="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 text-xs font-semibold">
+                            <i class="fa-solid fa-user-shield"></i>
+                            <span>Персональная проверка • Данные других владельцев скрыты</span>
+                        </div>
+                        <h2 class="text-xl sm:text-2xl font-extrabold tracking-tight">Мой гараж и оплата в КПСК «Полёт-1»</h2>
+                        <p class="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                            Введите свой номер гаража и/или номер телефона, чтобы увидеть только свои данные: статус оплаты, наличие задолженности, дату последней оплаты и дату следующей оплаты.
+                        </p>
+                    </div>
+
+                    <form id="my-garage-lookup-form" onsubmit="handleMyGarageLookup(event)" class="bg-white/10 backdrop-blur-md border border-white/15 rounded-2xl p-4 w-full lg:w-[430px] space-y-3 shrink-0">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-200 mb-1">Номер гаража</label>
+                                <input type="text" id="lookup-garage-number" oninput="clearLookupError()" placeholder="Например: 4 или 14" class="w-full px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-600 text-white placeholder-slate-400 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold uppercase tracking-wider text-slate-200 mb-1">Номер телефона</label>
+                                <input type="tel" id="lookup-phone" oninput="formatPhoneInput(this); clearLookupError()" placeholder="+7 (916) 482-19-04" class="w-full px-3 py-2 rounded-xl bg-slate-950/75 border border-slate-600 text-white placeholder-slate-400 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-400">
+                            </div>
+                        </div>
+                        <p id="lookup-error-msg" class="hidden text-xs font-semibold text-rose-300">
+                            <i class="fa-solid fa-circle-exclamation mr-1"></i><span id="lookup-error-text">Укажите номер гаража или номер телефона.</span>
+                        </p>
+                        <div class="flex items-center justify-between gap-2 pt-1">
+                            <button type="button" onclick="resetMyGarageLookup()" class="px-3 py-2 rounded-xl text-xs font-semibold text-slate-300 hover:text-white hover:bg-white/10 transition cursor-pointer">
+                                Скрыть / Очистить
+                            </button>
+                            <button type="submit" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs sm:text-sm font-extrabold shadow transition flex items-center gap-2 cursor-pointer">
+                                <i class="fa-solid fa-magnifying-glass"></i>
+                                <span>Проверить мой гараж</span>
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Результат поиска: персональная карточка ТОЛЬКО найденного гаража -->
+            <div id="my-garage-result-container" class="hidden">
+                <!-- Рендерится из JS -->
+            </div>
+
+            <!-- Если гараж не найден -->
+            <div id="my-garage-not-found" class="hidden bg-white rounded-2xl shadow-sm border border-amber-200 p-6 text-center space-y-3 max-w-2xl mx-auto">
+                <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 flex items-center justify-center mx-auto text-xl">
+                    <i class="fa-solid fa-circle-question"></i>
+                </div>
+                <h3 class="font-bold text-slate-900 text-base">Гараж с такими данными в реестре не найден</h3>
+                <p class="text-xs sm:text-sm text-slate-600">
+                    Проверьте правильность номера гаража или телефона. Если вы ещё не вносили свой гараж в базу КПСК «Полёт-1», вы можете зарегистрировать его прямо сейчас.
+                </p>
+                <div class="pt-1 flex flex-wrap items-center justify-center gap-3">
+                    <button onclick="openRegisterModal()" class="px-4 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow transition cursor-pointer">
+                        <i class="fa-solid fa-user-plus mr-1.5"></i>Вписать свой гараж
+                    </button>
+                </div>
+            </div>
+
+            <!-- Сводная обезличенная информация для посетителей (без имён, телефонов и чужих гаражей) -->
+            <div id="my-garage-public-summary" class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-5 sm:p-6 space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+                    <div>
+                        <h3 class="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                            <i class="fa-solid fa-chart-pie text-blue-600"></i>
+                            <span>Общая сводка по кооперативу КПСК «Полёт-1» (без персональных данных)</span>
+                        </h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Показываются только общие цифры. Список владельцев и чужие статусы скрыты от посторонних.</p>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
+                        <i class="fa-solid fa-eye-slash text-slate-500"></i>
+                        <span>Чужие данные скрыты</span>
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/70">
+                        <div class="text-xs font-medium text-slate-500">Гаражей в базе кооператива</div>
+                        <div id="public-stat-total" class="text-2xl font-extrabold text-slate-900 mt-1">0</div>
+                    </div>
+                    <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200/70">
+                        <div class="text-xs font-medium text-emerald-700">Взносы оплачены по гаражам</div>
+                        <div id="public-stat-paid" class="text-2xl font-extrabold text-emerald-700 mt-1">0</div>
+                    </div>
+                    <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-200/70">
+                        <div class="text-xs font-medium text-amber-800">Ожидают оплаты / есть долг</div>
+                        <div id="public-stat-unpaid" class="text-2xl font-extrabold text-amber-800 mt-1">0</div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 1: РЕЕСТР И ОПЛАТЫ (ПОЛНЫЙ СПИСОК ДЛЯ АДМИНИСТРАТОРА) -->
+        <section id="tab-registry" class="hidden space-y-6">
+
+            <!-- Экран защиты общего реестра от посторонних -->
+            <div id="registry-guest-lock-card" class="bg-white rounded-2xl shadow-sm border border-amber-200 p-6 sm:p-8 text-center max-w-2xl mx-auto space-y-4">
+                <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto text-2xl">
+                    <i class="fa-solid fa-user-lock"></i>
+                </div>
+                <div class="space-y-1.5">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        Конфиденциальность данных владельцев
+                    </span>
+                    <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">Общий реестр всех владельцев доступен только администратору</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+                        Обычные посетители не видят чужие ФИО, телефоны, долги и чужие гаражи. Чтобы посмотреть только свой гараж и дату следующей оплаты, перейдите во вкладку <strong>«Мой гараж и оплата»</strong>.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center justify-center gap-3 pt-1">
+                    <button onclick="switchTab('my-garage')" class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow transition cursor-pointer">
+                        <i class="fa-solid fa-house-user mr-1.5"></i>Проверить мой гараж
+                    </button>
+                    <button onclick="openAdminLoginModal('registry')" class="px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold rounded-xl shadow transition cursor-pointer">
+                        <i class="fa-solid fa-key mr-1.5 text-amber-400"></i>Войти как администратор
+                    </button>
+                </div>
+            </div>
+
+            <div id="registry-admin-workspace" class="hidden space-y-6">
+                <!-- Информационный баннер для входящих участников -->
+                <div class="bg-gradient-to-r from-slate-800 to-slate-900 rounded-2xl p-4 sm:p-5 text-white shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border border-slate-700">
+                    <div class="flex items-start sm:items-center gap-3.5">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500/20 border border-amber-400/30 text-amber-400 flex items-center justify-center shrink-0 mt-0.5 sm:mt-0">
+                            <i class="fa-solid fa-bullhorn text-lg"></i>
+                        </div>
+                        <div>
+                            <h2 class="font-bold text-sm sm:text-base">Реестр владельцев и взносов КПСК «Полёт-1»</h2>
+                            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">Полный контроль оплат, дат следующей оплаты и добавление новых владельцев с номерами гаражей.</p>
+                        </div>
+                    </div>
+                    <button onclick="openRegisterModal()" class="w-full sm:w-auto px-4 py-2.5 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs sm:text-sm rounded-xl transition shrink-0 text-center shadow cursor-pointer">
+                        <i class="fa-solid fa-pen-to-square mr-1.5"></i>Форма гостя
+                    </button>
+                </div>
+
+                <!-- Карточки статистики -->
+                <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                    <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-slate-200/80">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs sm:text-sm font-medium text-slate-500">Всего гаражей</span>
+                            <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+                                <i class="fa-solid fa-warehouse text-sm"></i>
+                            </div>
+                        </div>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <span id="stat-total" class="text-2xl sm:text-3xl font-extrabold text-slate-900">0</span>
+                            <span class="text-xs text-slate-400">в реестре</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-emerald-200/80">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs sm:text-sm font-medium text-emerald-700">Оплатили взнос</span>
+                            <div class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                                <i class="fa-solid fa-circle-check text-sm"></i>
+                            </div>
+                        </div>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <span id="stat-paid" class="text-2xl sm:text-3xl font-extrabold text-emerald-600">0</span>
+                            <span id="stat-paid-percent" class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded-md">0%</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-rose-200/80">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs sm:text-sm font-medium text-rose-700">Неплательщики</span>
+                            <div class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+                                <i class="fa-solid fa-triangle-exclamation text-sm"></i>
+                            </div>
+                        </div>
+                        <div class="mt-2 flex items-baseline gap-2">
+                            <span id="stat-unpaid" class="text-2xl sm:text-3xl font-extrabold text-rose-600">0</span>
+                            <span class="text-xs text-rose-500 font-medium">должников</span>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-4 sm:p-5 rounded-2xl shadow-sm border border-amber-200/80">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs sm:text-sm font-medium text-slate-600">Общий долг</span>
+                            <div class="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+                                <i class="fa-solid fa-ruble-sign text-sm"></i>
+                            </div>
+                        </div>
+                        <div class="mt-2 flex items-baseline gap-1">
+                            <span id="stat-debt" class="text-xl sm:text-2xl lg:text-3xl font-extrabold text-slate-900">0 ₽</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Панель фильтров и поиска -->
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+                    <!-- Кнопки фильтрации по статусу -->
+                    <div class="flex flex-wrap items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                        <button onclick="setFilter('all')" id="filter-all" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-semibold bg-white text-slate-900 shadow-sm transition cursor-pointer">
+                            Все <span id="count-all" class="ml-1 text-xs text-slate-500">(0)</span>
+                        </button>
+                        <button onclick="setFilter('paid')" id="filter-paid" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-emerald-700 transition cursor-pointer">
+                            <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 mr-1.5"></span>Оплатили <span id="count-paid" class="ml-1 text-xs">(0)</span>
+                        </button>
+                        <button onclick="setFilter('unpaid')" id="filter-unpaid" class="filter-btn px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium text-slate-600 hover:text-rose-700 transition cursor-pointer">
+                            <span class="inline-block w-2 h-2 rounded-full bg-rose-500 mr-1.5"></span>Неплательщики <span id="count-unpaid" class="ml-1 text-xs">(0)</span>
+                        </button>
+                    </div>
+
+                    <!-- Поле поиска -->
+                    <div class="relative flex-1 max-w-md">
+                        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm"></i>
+                        <input type="text" id="search-input" oninput="renderRegistry()" placeholder="Поиск по № гаража, ФИО или телефону..." class="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white transition">
+                    </div>
+                </div>
+
+                <!-- Таблица реестра (десктоп) и карточки (мобильные) -->
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 bg-slate-50/70">
+                        <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                            <i class="fa-solid fa-table-list text-blue-600"></i>
+                            <span>Список владельцев и статус членских взносов</span>
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <button onclick="handleAdminAddGarageClick()" id="registry-add-garage-btn" class="text-xs font-semibold text-emerald-700 hover:text-emerald-900 flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition cursor-pointer">
+                                <i class="fa-solid fa-warehouse"></i>
+                                <span>+ Добавить гараж и владельца</span>
+                            </button>
+                            <button onclick="handleAiShortcutClick()" id="registry-ai-btn" class="text-xs font-semibold text-indigo-600 hover:text-indigo-800 flex items-center gap-1.5 bg-indigo-50 px-3 py-1.5 rounded-lg transition cursor-pointer">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                <span class="hidden sm:inline">Отметить оплату через ИИ</span>
+                                <span class="sm:hidden">ИИ-учёт</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Десктопная таблица -->
+                    <div class="hidden md:block overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wider border-b border-slate-200">
+                                    <th class="py-3.5 px-4 font-semibold">Гараж №</th>
+                                    <th class="py-3.5 px-4 font-semibold">Владелец (ФИО)</th>
+                                    <th class="py-3.5 px-4 font-semibold">Телефон</th>
+                                    <th class="py-3.5 px-4 font-semibold">Статус оплаты</th>
+                                    <th class="py-3.5 px-4 font-semibold">Долг</th>
+                                    <th class="py-3.5 px-4 font-semibold">Следующая оплата</th>
+                                    <th class="py-3.5 px-4 font-semibold">Последняя / Прим.</th>
+                                    <th class="py-3.5 px-4 font-semibold text-right">Действие</th>
+                                </tr>
+                            </thead>
+                            <tbody id="registry-table-body" class="divide-y divide-slate-100 text-sm">
+                                <!-- Строки рендерятся из JS -->
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <!-- Мобильный вид (карточки) -->
+                    <div id="registry-mobile-list" class="md:hidden divide-y divide-slate-200">
+                        <!-- Карточки рендерятся из JS -->
+                    </div>
+
+                    <!-- Пустое состояние -->
+                    <div id="registry-empty" class="hidden py-12 px-4 text-center">
+                        <div class="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+                            <i class="fa-solid fa-folder-open text-xl"></i>
+                        </div>
+                        <p class="text-slate-600 font-medium">Записей по вашему запросу не найдено</p>
+                        <p class="text-xs text-slate-400 mt-1">Попробуйте сбросить фильтр или изменить поисковый запрос</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 2: РЕГИСТРАЦИЯ ВЛАДЕЛЬЦА -->
+        <section id="tab-register" class="hidden max-w-2xl mx-auto">
+            <div class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-900 px-6 py-5 text-white">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-400/30">
+                            <i class="fa-solid fa-user-check text-lg"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold">Регистрация владельца гаража</h2>
+                            <p class="text-xs text-slate-400">Заполните анкету для внесения в базу КПСК «Полёт-1»</p>
+                        </div>
+                    </div>
+                </div>
+
+                <form id="inline-register-form" onsubmit="handleRegisterSubmit(event, 'inline')" class="p-6 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">Фамилия <span class="text-rose-500">*</span></label>
+                            <input type="text" name="lastName" required placeholder="Например: Смирнов" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">Имя <span class="text-rose-500">*</span></label>
+                            <input type="text" name="firstName" required placeholder="Например: Алексей" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">Отчество <span class="text-slate-400 font-normal lowercase">(при наличии)</span></label>
+                            <input type="text" name="middleName" placeholder="Например: Викторович" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">Номер гаража <span class="text-rose-500">*</span></label>
+                            <input type="text" name="garageNumber" required placeholder="Например: 104 или 12А" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">Номер телефона <span class="text-rose-500">*</span></label>
+                        <input type="tel" name="phone" required oninput="formatPhoneInput(this)" placeholder="+7 (999) 123-45-67" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                        <p class="text-xs text-slate-400 mt-1">Используется для связи правления и сверки квитанций.</p>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold uppercase tracking-wide text-slate-600 mb-1.5">Текущий статус членского взноса</label>
+                        <select name="status" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                            <option value="unpaid">Ещё не оплачивал (Внести в список на оплату)</option>
+                            <option value="paid">Взнос уже оплачен</option>
+                        </select>
+                    </div>
+
+                    <div class="bg-blue-50 border border-blue-200 rounded-xl p-3.5 flex items-start gap-3 text-xs text-blue-800">
+                        <i class="fa-solid fa-bell text-blue-600 mt-0.5 text-sm"></i>
+                        <span>После нажатия кнопки «Зарегистрироваться» данные появятся в реестре, а председателю на телефон придёт мгновенное уведомление о новом участнике.</span>
+                    </div>
+
+                    <div class="pt-2 flex justify-end gap-3">
+                        <button type="submit" class="w-full sm:w-auto px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm rounded-xl shadow-md transition cursor-pointer">
+                            <i class="fa-solid fa-check mr-2"></i>Зарегистрироваться в КПСК
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 3: ИИ-ПОМОЩНИК ПРЕДСЕДАТЕЛЯ -->
+        <section id="tab-ai" class="hidden">
+            <!-- Баннер блокировки ИИ-управления для гостей -->
+            <div id="ai-guest-lock-card" class="bg-white rounded-2xl shadow-sm border border-amber-200 p-6 sm:p-8 text-center max-w-2xl mx-auto space-y-4">
+                <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto text-2xl">
+                    <i class="fa-solid fa-lock"></i>
+                </div>
+                <div class="space-y-1.5">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        Только просмотр и регистрация (нужен вход администратора)
+                    </span>
+                    <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">ИИ-диспетчер оплат защищён от посторонних</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+                        Чтобы обычные посетители не могли менять статусы оплат и долги через ИИ-команды, войдите под учётной записью администратора КПСК «Полёт-1».
+                    </p>
+                </div>
+                <button onclick="openAdminLoginModal('ai')" class="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold rounded-xl shadow transition cursor-pointer">
+                    <i class="fa-solid fa-key mr-2"></i>Войти как администратор
+                </button>
+            </div>
+
+            <div id="ai-admin-workspace" class="hidden grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Левая колонка: Чат с ИИ-диспетчером -->
+                <div class="lg:col-span-2 bg-white rounded-2xl shadow-sm border border-slate-200 flex flex-col h-[600px] overflow-hidden">
+                    <!-- Шапка чата -->
+                    <div class="px-5 py-4 bg-gradient-to-r from-indigo-900 to-slate-900 text-white flex items-center justify-between">
+                        <div class="flex items-center gap-3">
+                            <div class="w-10 h-10 rounded-xl bg-indigo-500/30 border border-indigo-400/40 flex items-center justify-center">
+                                <i class="fa-solid fa-robot text-indigo-300 text-lg"></i>
+                            </div>
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <h3 class="font-bold text-sm sm:text-base">ИИ-диспетчер КПСК «Полёт-1»</h3>
+                                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                </div>
+                                <p class="text-xs text-indigo-200">Управляйте оплатами и должниками обычным текстом</p>
+                            </div>
+                        </div>
+                        <button onclick="clearAiChat()" class="text-xs text-slate-300 hover:text-white px-2.5 py-1.5 rounded-lg bg-white/10 transition cursor-pointer" title="Очистить историю чата">
+                            <i class="fa-solid fa-rotate-right"></i>
+                        </button>
+                    </div>
+
+                    <!-- Сообщения чата -->
+                    <div id="ai-chat-messages" class="flex-1 p-4 sm:p-5 overflow-y-auto space-y-4 bg-slate-50/60">
+                        <!-- Приветственное сообщение ИИ -->
+                        <div class="flex items-start gap-3">
+                            <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                                <i class="fa-solid fa-robot text-xs"></i>
+                            </div>
+                            <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3.5 shadow-sm max-w-[85%] text-sm text-slate-700 space-y-2">
+                                <p class="font-semibold text-slate-900">Здравствуйте! Я встроенный ИИ-помощник кооператива «КПСК Полёт-1».</p>
+                                <p>Я вижу весь актуальный список гаражей и могу мгновенно обновлять статусы оплат или отвечать на вопросы. Напишите мне, например:</p>
+                                <ul class="list-disc list-inside text-xs text-slate-600 space-y-1">
+                                    <li>«Гараж 14 оплатил взнос, долга больше нет»</li>
+                                    <li>«Петров Сергей из 27 гаража не оплатил, долг 4500 руб»</li>
+                                    <li>«Покажи список всех неплательщиков и общую сумму долга»</li>
+                                    <li>«Напиши вежливое СМС-напоминание для должников»</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Быстрые подсказки -->
+                    <div class="px-4 py-2.5 bg-white border-t border-slate-100 flex items-center gap-2 overflow-x-auto no-scrollbar">
+                        <span class="text-[11px] font-semibold text-slate-400 uppercase shrink-0">Примеры:</span>
+                        <button onclick="sendQuickAiPrompt('Гараж 14 оплатил взнос')" class="px-3 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer">
+                            ✅ Гараж 14 оплатил взнос
+                        </button>
+                        <button onclick="sendQuickAiPrompt('Гараж 7 не оплатил, долг 4500 руб')" class="px-3 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer">
+                            ❌ Гараж 7 не оплатил (долг 4500 ₽)
+                        </button>
+                        <button onclick="sendQuickAiPrompt('Кто сейчас в списке неплательщиков?')" class="px-3 py-1 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer">
+                            📋 Список должников
+                        </button>
+                        <button onclick="sendQuickAiPrompt('Составь текст объявления для должников в чат кооператива')" class="px-3 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 rounded-full text-xs font-medium whitespace-nowrap transition cursor-pointer">
+                            📢 Текст напоминания
+                        </button>
+                    </div>
+
+                    <!-- Поле ввода -->
+                    <form onsubmit="handleAiChatSubmit(event)" class="p-3 sm:p-4 bg-white border-t border-slate-200 flex items-center gap-2">
+                        <input type="text" id="ai-chat-input" placeholder="Напишите, кто оплатил, кто не оплатил или задайте вопрос..." class="flex-1 px-4 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:bg-white transition" autocomplete="off">
+                        <button type="submit" id="ai-send-btn" class="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-semibold text-sm rounded-xl shadow-sm transition flex items-center gap-2 cursor-pointer">
+                            <span>Отправить</span>
+                            <i class="fa-solid fa-paper-plane text-xs"></i>
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Правая колонка: Справка и живой лог изменений ИИ -->
+                <div class="space-y-4">
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2 mb-3">
+                            <i class="fa-solid fa-bolt text-amber-500"></i>
+                            <span>Как работает ИИ-учёт</span>
+                        </h4>
+                        <p class="text-xs text-slate-600 leading-relaxed mb-3">
+                            Искусственный интеллект напрямую связан с базой данных <strong>КПСК «Полёт-1»</strong>. Когда вы пишете о факте оплаты или задолженности, ИИ распознаёт номер гаража или фамилию владельца и автоматически вносит правки в таблицу.
+                        </p>
+                        <div class="p-3 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+                            <div class="font-semibold text-slate-800">Поддерживаемые команды:</div>
+                            <div class="text-slate-600">• <strong>Отметка оплаты:</strong> «Бокс 31 сдал деньги»</div>
+                            <div class="text-slate-600">• <strong>Запись в должники:</strong> «Кузнецов не заплатил 3000р»</div>
+                            <div class="text-slate-600">• <strong>Добавление нового:</strong> «Добавь владельца Иванов Иван Иванович, телефон +79991234567, гараж 25, оплатил»</div>
+                            <div class="text-slate-600">• <strong>Аналитика:</strong> «Сколько всего собрали взносов?»</div>
+                        </div>
+                    </div>
+
+                    <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5">
+                        <h4 class="font-bold text-slate-900 text-sm flex items-center gap-2 mb-3">
+                            <i class="fa-solid fa-clock-rotate-left text-blue-600"></i>
+                            <span>Последние операции ИИ</span>
+                        </h4>
+                        <div id="ai-action-log" class="space-y-2.5 text-xs text-slate-500">
+                            <p class="italic text-slate-400">Пока не было изменений через ИИ-помощника.</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ВКЛАДКА 4: НАСТРОЙКИ УВЕДОМЛЕНИЙ НА ТЕЛЕФОН -->
+        <section id="tab-settings" class="hidden max-w-3xl mx-auto space-y-6">
+            <!-- Блокировка настроек для гостей -->
+            <div id="settings-guest-lock-card" class="bg-white rounded-2xl shadow-sm border border-amber-200 p-6 sm:p-8 text-center space-y-4">
+                <div class="w-14 h-14 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto text-2xl">
+                    <i class="fa-solid fa-user-shield"></i>
+                </div>
+                <div class="space-y-1.5">
+                    <span class="inline-block px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                        Только просмотр и регистрация (нужен вход администратора)
+                    </span>
+                    <h3 class="text-lg sm:text-xl font-extrabold text-slate-900">Настройки уведомлений и PIN-код доступны только администратору</h3>
+                    <p class="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+                        Войдите по PIN-коду администратора, чтобы настраивать отправку в Telegram, менять PIN-код доступа или сбрасывать базу данных.
+                    </p>
+                </div>
+                <button onclick="openAdminLoginModal('settings')" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold rounded-xl shadow transition cursor-pointer">
+                    <i class="fa-solid fa-key mr-2 text-amber-400"></i>Войти как администратор
+                </button>
+            </div>
+
+            <div id="settings-admin-panel" class="hidden bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-slate-900 px-6 py-5 text-white flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center border border-sky-400/30">
+                            <i class="fa-solid fa-mobile-screen text-lg"></i>
+                        </div>
+                        <div>
+                            <h2 class="text-lg font-bold">Уведомления и безопасность КПСК «Полёт-1»</h2>
+                            <p class="text-xs text-slate-400">Управление оповещениями на телефон и PIN-кодом администратора</p>
+                        </div>
+                    </div>
+                    <button type="button" onclick="logoutAdmin()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-amber-300 transition cursor-pointer">
+                        <i class="fa-solid fa-right-from-bracket mr-1"></i>Выйти
+                    </button>
+                </div>
+
+                <div class="p-6 space-y-6">
+                    <!-- Переключатель встроенных Push-уведомлений -->
+                    <div class="flex items-center justify-between p-4 rounded-xl bg-slate-50 border border-slate-200">
+                        <div>
+                            <h3 class="font-bold text-sm text-slate-900">Экранные Push-уведомления (Симуляция смартфона)</h3>
+                            <p class="text-xs text-slate-500 mt-0.5">Показывать всплывающее уведомление на экране и записывать в журнал колокольчика</p>
+                        </div>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" id="setting-push-enabled" checked onchange="saveNotificationSettings()" class="sr-only peer">
+                            <div class="w-11 h-6 bg-slate-300 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                        </label>
+                    </div>
+
+                    <!-- Интеграция с реальным Telegram ботом -->
+                    <div class="border border-sky-200 bg-sky-50/40 rounded-2xl p-5 space-y-4">
+                        <div class="flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-xl bg-sky-500 text-white flex items-center justify-center shrink-0">
+                                <i class="fa-brands fa-telegram text-lg"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-sm text-slate-900">Реальная отправка в Telegram на телефон</h3>
+                                <p class="text-xs text-slate-600 mt-0.5">Укажите токен вашего Telegram-бота (от @BotFather) и ваш Chat ID (от @userinfobot), чтобы сообщения о каждом новом участнике приходили прямо вам в мессенджер.</p>
+                            </div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Telegram Bot Token</label>
+                                <input type="text" id="setting-tg-token" onchange="saveNotificationSettings()" placeholder="123456789:ABCdefGHIjklMNOpqrsTUVwxyz" class="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-bold text-slate-700 mb-1">Ваш Chat ID (телефон председателя)</label>
+                                <input type="text" id="setting-tg-chatid" onchange="saveNotificationSettings()" placeholder="Например: 987654321" class="w-full px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            <span id="tg-status-text" class="text-xs text-slate-500">Если поля пустые, работает встроенная демонстрация уведомлений.</span>
+                            <button type="button" onclick="sendTestNotification()" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer">
+                                <i class="fa-solid fa-paper-plane mr-1.5"></i>Отправить тестовое уведомление
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Смена PIN-кода администратора -->
+                    <div class="border border-amber-200 bg-amber-50/40 rounded-2xl p-5 space-y-4">
+                        <div class="flex items-start gap-3">
+                            <div class="w-9 h-9 rounded-xl bg-amber-500 text-slate-950 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-key text-base"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-sm text-slate-900">PIN-код входа администратора</h3>
+                                <p class="text-xs text-slate-600 mt-0.5">Смените стартовый PIN-код на свой секретный код/пароль. Он сохраняется в локальном хранилище браузера.</p>
+                            </div>
+                        </div>
+
+                        <form onsubmit="handleChangePinSubmit(event)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                            <input type="password" id="new-admin-pin-input" required minlength="4" placeholder="Новый PIN-код или пароль (от 4 символов)" class="flex-1 px-3.5 py-2 bg-white border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-amber-500">
+                            <button type="submit" class="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-xl shadow-sm transition cursor-pointer shrink-0">
+                                <i class="fa-solid fa-floppy-disk mr-1.5 text-amber-400"></i>Сохранить PIN-код
+                            </button>
+                        </form>
+                        <p id="pin-change-feedback" class="hidden text-xs font-semibold text-emerald-700"></p>
+                    </div>
+
+                    <!-- Сброс демо-данных -->
+                    <div class="pt-4 border-t border-slate-200 flex items-center justify-between">
+                        <span class="text-xs text-slate-500">Все данные сохраняются автоматически в памяти вашего браузера.</span>
+                        <button type="button" onclick="resetDemoData()" class="px-3.5 py-2 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-xl transition cursor-pointer">
+                            <i class="fa-solid fa-trash-can mr-1"></i>Сбросить базу к исходной
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Модальное окно входа администратора по PIN-коду -->
+    <div id="admin-login-modal" class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden border border-slate-200">
+            <div class="bg-slate-900 px-5 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-400/30 flex items-center justify-center">
+                        <i class="fa-solid fa-user-shield text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-base">Вход администратора</h3>
+                        <p class="text-[11px] text-slate-400">АКПС ГСК «Полёт-1» • Защита редактирования данных</p>
+                    </div>
+                </div>
+                <button onclick="closeAdminLoginModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="admin-login-form" onsubmit="handleAdminLoginSubmit(event)" class="p-5 space-y-4">
+                <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 flex items-start gap-2.5">
+                    <i class="fa-solid fa-circle-info text-blue-600 mt-0.5"></i>
+                    <div>
+                        Стартовый PIN-код для проверки: <strong class="font-mono text-sm">2026</strong>. После входа вы сможете менять статусы оплат, удалять записи, пользоваться ИИ-диспетчером и задать свой PIN-код.
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wide text-slate-700 mb-1.5">PIN-код или пароль</label>
+                    <input type="password" id="admin-pin-input" required autocomplete="off" placeholder="Введите PIN-код (по умолчанию 2026)" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    <p id="admin-login-error" class="hidden text-xs font-semibold text-rose-600 mt-1.5">
+                        <i class="fa-solid fa-circle-exclamation mr-1"></i>Неверный PIN-код. Попробуйте ещё раз (по умолчанию 2026).
+                    </p>
+                </div>
+
+                <div class="pt-1 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeAdminLoginModal()" class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Отмена</button>
+                    <button type="submit" class="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-bold rounded-xl shadow transition cursor-pointer">
+                        <i class="fa-solid fa-unlock mr-1.5 text-amber-400"></i>Войти
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Модальное окно самостоятельной регистрации владельца (для гостей и администратора) -->
+    <div id="guest-register-modal" class="hidden fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden border border-slate-200">
+            <div class="bg-slate-900 px-5 py-4 text-white flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-blue-500/20 text-blue-300 border border-blue-400/30 flex items-center justify-center">
+                        <i class="fa-solid fa-user-plus text-sm"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-bold text-base">Вписать свой гараж</h3>
+                        <p class="text-[11px] text-slate-400">КПСК «Полёт-1» • Быстрая регистрация владельца</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeRegisterModal()" class="text-slate-400 hover:text-white p-1.5 rounded-lg transition cursor-pointer">
+                    <i class="fa-solid fa-xmark text-lg"></i>
+                </button>
+            </div>
+
+            <form id="modal-register-form" onsubmit="handleRegisterSubmit(event, 'modal')" class="p-5 space-y-3.5">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Фамилия <span class="text-rose-500">*</span></label>
+                        <input type="text" name="lastName" required placeholder="Смирнов" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Имя <span class="text-rose-500">*</span></label>
+                        <input type="text" name="firstName" required placeholder="Алексей" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Отчество <span class="text-slate-400 font-normal">(если есть)</span></label>
+                        <input type="text" name="middleName" placeholder="Викторович" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Номер гаража <span class="text-rose-500">*</span></label>
+                        <input type="text" name="garageNumber" required placeholder="104 или 12А" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Номер телефона <span class="text-rose-500">*</span></label>
+                    <input type="tel" name="phone" required oninput="formatPhoneInput(this)" placeholder="+7 (999) 123-45-67" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Статус взноса</label>
+                    <select name="status" class="w-full px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                        <option value="unpaid">Ещё не оплачивал</option>
+                        <option value="paid">Взнос уже оплачен</option>
+                    </select>
+                </div>
+
+                <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-100">
+                    <button type="button" onclick="closeRegisterModal()" class="px-4 py-2 text-xs sm:text-sm font-semibold text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Отмена</button>
+                    <button type="submit" class="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow transition cursor-pointer">
+                        <i class="fa-solid fa-check mr-1.5"></i>Сохранить
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Подвал -->
+    <footer class="bg-white border-t border-slate-200 py-5 mt-12">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+            <div>© 2026 КПСК «Полёт-1» — Система учёта владельцев гаражей и членских взносов.</div>
+            <div>Правление кооператива • По вопросам сверки обращайтесь через форму регистрации</div>
+        </div>
+    </footer>
+
+    <script>
+        // ==========================================
+        // 1. НАЧАЛЬНЫЕ ДАННЫЕ И СОСТОЯНИЕ ПРИЛОЖЕНИЯ
+        // ==========================================
+        const DEFAULT_FEE = 4500; // Стандартный размер взноса в рублях
+        const DEFAULT_ADMIN_PIN = '1234'; // Стартовый PIN-код администратора
+        const STORAGE_KEYS = {
+            garages: 'kpsk_polet1_garages_v2',
+            notifs: 'kpsk_polet1_notifs',
+            settings: 'kpsk_polet1_settings',
+            adminPin: 'kpsk_polet1_admin_pin',
+            adminSession: 'kpsk_polet1_admin_session'
+        };
+
+        const INITIAL_GARAGES = [
+            { id: '1', garageNumber: '4', lastName: 'Соколов', firstName: 'Александр', middleName: 'Петрович', phone: '+7 (916) 482-19-04', status: 'paid', debt: 0, lastPaymentDate: '2026-11-12', nextPaymentDate: '2027-05-12', note: 'Оплачено полностью' },
+            { id: '2', garageNumber: '7', lastName: 'Морозов', firstName: 'Дмитрий', middleName: 'Сергеевич', phone: '+7 (926) 715-33-81', status: 'unpaid', debt: 4500, lastPaymentDate: '2026-05-15', nextPaymentDate: '2026-11-15', note: 'Просрочка за 2 полугодие' },
+            { id: '3', garageNumber: '11', lastName: 'Ковалёва', firstName: 'Елена', middleName: 'Николаевна', phone: '+7 (903) 519-88-20', status: 'paid', debt: 0, lastPaymentDate: '2026-11-28', nextPaymentDate: '2027-05-28', note: 'Перевод на р/с КПСК' },
+            { id: '4', garageNumber: '14', lastName: 'Волков', firstName: 'Игорь', middleName: 'Владимирович', phone: '+7 (985) 304-77-12', status: 'unpaid', debt: 9000, lastPaymentDate: '2026-01-10', nextPaymentDate: '2026-07-10', note: 'Долг за 2 периода' },
+            { id: '5', garageNumber: '19', lastName: 'Новиков', firstName: 'Сергей', middleName: '', phone: '+7 (915) 622-41-90', status: 'paid', debt: 0, lastPaymentDate: '2026-12-01', nextPaymentDate: '2027-06-01', note: 'Внесено в кассу' },
+            { id: '6', garageNumber: '23', lastName: 'Лебедев', firstName: 'Андрей', middleName: 'Олегович', phone: '+7 (925) 890-14-55', status: 'unpaid', debt: 4500, lastPaymentDate: '2026-06-20', nextPaymentDate: '2026-12-20', note: 'Обещал оплатить до 20 числа' },
+            { id: '7', garageNumber: '27', lastName: 'Петров', firstName: 'Виктор', middleName: 'Анатольевич', phone: '+7 (963) 741-09-33', status: 'paid', debt: 0, lastPaymentDate: '2026-11-18', nextPaymentDate: '2027-05-18', note: 'Без задолженности' },
+            { id: '8', garageNumber: '32', lastName: 'Зайцева', firstName: 'Ольга', middleName: 'Игоревна', phone: '+7 (910) 238-66-47', status: 'unpaid', debt: 4500, lastPaymentDate: '2026-04-04', nextPaymentDate: '2026-10-04', note: 'Не оплачен текущий взнос' },
+            { id: '9', garageNumber: '38', lastName: 'Фёдоров', firstName: 'Максим', middleName: 'Дмитриевич', phone: '+7 (977) 412-95-18', status: 'paid', debt: 0, lastPaymentDate: '2026-11-30', nextPaymentDate: '2027-05-30', note: 'Оплачено' },
+            { id: '10', garageNumber: '42', lastName: 'Громов', firstName: 'Павел', middleName: 'Алексеевич', phone: '+7 (905) 991-27-64', status: 'unpaid', debt: 6000, lastPaymentDate: '2026-03-12', nextPaymentDate: '2026-09-12', note: 'Долг + целевой взнос' }
+        ];
+
+        const INITIAL_NOTIFICATIONS = [
+            {
+                id: 'n1',
+                title: 'Система учёта КПСК «Полёт-1» запущена',
+                message: 'База гаражей готова к работе. Новые анкеты будут приходить сюда.',
+                time: 'Сегодня, 09:00',
+                unread: false
+            }
+        ];
+
+        let garages = [];
+        let notifications = [];
+        let notifSettings = {
+            pushEnabled: true,
+            tgToken: '',
+            tgChatId: ''
+        };
+        let adminPin = DEFAULT_ADMIN_PIN;
+        let isAdminAuthenticated = false;
+        let pendingTabAfterLogin = null;
+        let currentFilter = 'all';
+        let activeLookupGarageId = null;
+
+        // ==========================================
+        // 2. ИНИЦИАЛИЗАЦИЯ И LOCALSTORAGE
+        // ==========================================
+        function getDefaultNextPaymentIso(fromIso = null, monthsToAdd = 6) {
+            const baseDate = fromIso ? parseFlexibleDate(fromIso) : new Date();
+            const safeDate = baseDate && !isNaN(baseDate.getTime()) ? new Date(baseDate.getTime()) : new Date();
+            safeDate.setMonth(safeDate.getMonth() + monthsToAdd);
+            const y = safeDate.getFullYear();
+            const m = String(safeDate.getMonth() + 1).padStart(2, '0');
+            const d = String(safeDate.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function getTodayIso() {
+            const now = new Date();
+            const y = now.getFullYear();
+            const m = String(now.getMonth() + 1).padStart(2, '0');
+            const d = String(now.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+
+        function parseFlexibleDate(val) {
+            if (!val) return null;
+            const str = String(val).trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(str)) {
+                const [y, m, d] = str.split('-').map(Number);
+                return new Date(y, m - 1, d);
+            }
+            if (/^\d{2}\.\d{2}\.\d{4}$/.test(str)) {
+                const [d, m, y] = str.split('.').map(Number);
+                return new Date(y, m - 1, d);
+            }
+            const parsed = new Date(str);
+            return isNaN(parsed.getTime()) ? null : parsed;
+        }
+
+        function formatDisplayDate(val) {
+            if (!val) return 'Не указана';
+            const dt = parseFlexibleDate(val);
+            if (!dt) return String(val);
+            return dt.toLocaleDateString('ru-RU');
+        }
+
+        function getNextPaymentCountdown(nextDateStr, isPaid) {
+            const target = parseFlexibleDate(nextDateStr);
+            if (!target) {
+                return { label: 'Дата уточняется', tone: 'slate' };
+            }
+            const now = new Date();
+            const todayMidnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const targetMidnight = new Date(target.getFullYear(), target.getMonth(), target.getDate());
+            const diffDays = Math.round((targetMidnight - todayMidnight) / (1000 * 60 * 60 * 24));
+
+            if (diffDays < 0) {
+                return {
+                    label: `Просрочено на ${Math.abs(diffDays)} дн.`,
+                    tone: 'rose'
+                };
+            }
+            if (diffDays === 0) {
+                return {
+                    label: 'Оплата сегодня',
+                    tone: 'amber'
+                };
+            }
+            if (diffDays <= 14) {
+                return {
+                    label: `Осталось ${diffDays} дн.`,
+                    tone: 'amber'
+                };
+            }
+            return {
+                label: `Через ${diffDays} дн. (${isPaid ? 'плановый взнос' : 'к оплате'})`,
+                tone: 'emerald'
+            };
+        }
+
+        function loadState() {
+            try {
+                const savedGarages = localStorage.getItem(STORAGE_KEYS.garages);
+                garages = savedGarages ? JSON.parse(savedGarages) : JSON.parse(JSON.stringify(INITIAL_GARAGES));
+                garages = garages.map(g => ({
+                    ...g,
+                    nextPaymentDate: g.nextPaymentDate || getDefaultNextPaymentIso(g.lastPaymentDate, 6)
+                }));
+
+                const savedNotifs = localStorage.getItem(STORAGE_KEYS.notifs);
+                notifications = savedNotifs ? JSON.parse(savedNotifs) : JSON.parse(JSON.stringify(INITIAL_NOTIFICATIONS));
+
+                const savedSettings = localStorage.getItem(STORAGE_KEYS.settings);
+                if (savedSettings) {
+                    notifSettings = { ...notifSettings, ...JSON.parse(savedSettings) };
+                }
+
+                const savedPin = localStorage.getItem(STORAGE_KEYS.adminPin);
+                adminPin = savedPin && String(savedPin).trim().length >= 4 ? String(savedPin).trim() : DEFAULT_ADMIN_PIN;
+
+                isAdminAuthenticated = sessionStorage.getItem(STORAGE_KEYS.adminSession) === 'true';
+            } catch (e) {
+                garages = JSON.parse(JSON.stringify(INITIAL_GARAGES));
+                notifications = JSON.parse(JSON.stringify(INITIAL_NOTIFICATIONS));
+                adminPin = DEFAULT_ADMIN_PIN;
+                isAdminAuthenticated = false;
+            }
+
+            // Заполняем поля настроек
+            document.getElementById('setting-push-enabled').checked = notifSettings.pushEnabled;
+            document.getElementById('setting-tg-token').value = notifSettings.tgToken || '';
+            document.getElementById('setting-tg-chatid').value = notifSettings.tgChatId || '';
+            updateTgStatusText();
+            applyAccessControlUI();
+        }
+
+        function saveState() {
+            localStorage.setItem(STORAGE_KEYS.garages, JSON.stringify(garages));
+            localStorage.setItem(STORAGE_KEYS.notifs, JSON.stringify(notifications));
+        }
+
+        function saveNotificationSettings() {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal('settings');
+                return;
+            }
+            notifSettings.pushEnabled = document.getElementById('setting-push-enabled').checked;
+            notifSettings.tgToken = document.getElementById('setting-tg-token').value.trim();
+            notifSettings.tgChatId = document.getElementById('setting-tg-chatid').value.trim();
+            localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(notifSettings));
+            updateTgStatusText();
+        }
+
+        // ==========================================
+        // 2.1. АВТОРИЗАЦИЯ АДМИНИСТРАТОРА И ПРАВА ДОСТУПА
+        // ==========================================
+        function handleAdminAuthButtonClick() {
+            if (isAdminAuthenticated) {
+                logoutAdmin();
+            } else {
+                openAdminLoginModal();
+            }
+        }
+
+        function openAdminLoginModal(targetTab = null) {
+            pendingTabAfterLogin = targetTab;
+            document.getElementById('admin-pin-input').value = '';
+            document.getElementById('admin-login-error').classList.add('hidden');
+            document.getElementById('admin-login-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('admin-pin-input').focus(), 50);
+        }
+
+        function closeAdminLoginModal() {
+            pendingTabAfterLogin = null;
+            document.getElementById('admin-login-modal').classList.add('hidden');
+        }
+
+        function handleAdminLoginSubmit(event) {
+            event.preventDefault();
+            const enteredPin = document.getElementById('admin-pin-input').value.trim();
+            const errorEl = document.getElementById('admin-login-error');
+
+            if (enteredPin === adminPin) {
+                isAdminAuthenticated = true;
+                sessionStorage.setItem(STORAGE_KEYS.adminSession, 'true');
+                errorEl.classList.add('hidden');
+                const nextTab = pendingTabAfterLogin;
+                closeAdminLoginModal();
+                applyAccessControlUI();
+                renderRegistry();
+                if (nextTab) {
+                    switchTab(nextTab);
+                }
+                showPhoneToast('Режим администратора включён', 'Теперь доступно изменение оплат, удаление записей, настройки и ИИ-учёт.');
+            } else {
+                errorEl.classList.remove('hidden');
+            }
+        }
+
+        function logoutAdmin() {
+            if (!isAdminAuthenticated) return;
+            isAdminAuthenticated = false;
+            sessionStorage.removeItem(STORAGE_KEYS.adminSession);
+            applyAccessControlUI();
+            renderRegistry();
+
+            // Если пользователь находился на защищённой вкладке, возвращаем в реестр просмотра
+            const aiSection = document.getElementById('tab-ai');
+            const settingsSection = document.getElementById('tab-settings');
+            if (!aiSection.classList.contains('hidden') || !settingsSection.classList.contains('hidden')) {
+                switchTab('registry');
+            }
+            showPhoneToast('Режим гостя активирован', 'Изменение данных и настройки снова заблокированы.');
+        }
+
+        function handleChangePinSubmit(event) {
+            event.preventDefault();
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal('settings');
+                return;
+            }
+            const input = document.getElementById('new-admin-pin-input');
+            const feedback = document.getElementById('pin-change-feedback');
+            const nextPin = input.value.trim();
+            if (nextPin.length < 4) return;
+
+            adminPin = nextPin;
+            localStorage.setItem(STORAGE_KEYS.adminPin, adminPin);
+            input.value = '';
+            feedback.textContent = 'PIN-код администратора успешно обновлён и сохранён.';
+            feedback.classList.remove('hidden');
+            setTimeout(() => feedback.classList.add('hidden'), 4000);
+        }
+
+        function applyAccessControlUI() {
+            const rolePill = document.getElementById('role-status-pill');
+            const authBtn = document.getElementById('admin-auth-btn');
+            const authBtnText = document.getElementById('admin-auth-btn-text');
+            const headerAddGarageBtn = document.getElementById('header-add-garage-btn');
+            const registryAddGarageBtn = document.getElementById('registry-add-garage-btn');
+            const guestBanner = document.getElementById('guest-access-banner');
+            const lockAiIcon = document.getElementById('tab-lock-ai');
+            const lockSettingsIcon = document.getElementById('tab-lock-settings');
+            const lockRegistryIcon = document.getElementById('tab-lock-registry');
+            const registryGuestCard = document.getElementById('registry-guest-lock-card');
+            const registryWorkspace = document.getElementById('registry-admin-workspace');
+            const aiGuestCard = document.getElementById('ai-guest-lock-card');
+            const aiWorkspace = document.getElementById('ai-admin-workspace');
+            const settingsGuestCard = document.getElementById('settings-guest-lock-card');
+            const settingsPanel = document.getElementById('settings-admin-panel');
+
+            if (isAdminAuthenticated) {
+                rolePill.className = 'hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-400/30';
+                rolePill.innerHTML = '<i class="fa-solid fa-shield-check text-emerald-400"></i><span>Администратор</span>';
+
+                headerAddGarageBtn.classList.remove('hidden');
+                registryAddGarageBtn.className = 'text-xs font-semibold text-emerald-700 hover:text-emerald-900 flex items-center gap-1.5 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-3 py-1.5 rounded-lg transition cursor-pointer';
+                registryAddGarageBtn.innerHTML = '<i class="fa-solid fa-warehouse"></i><span>+ Добавить гараж и владельца</span>';
+
+                authBtn.className = 'inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-400/40 text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer';
+                authBtn.title = 'Выйти из режима администратора';
+                authBtnText.textContent = 'Выйти из режима администратора';
+
+                guestBanner.classList.add('hidden');
+                lockAiIcon.classList.add('hidden');
+                lockSettingsIcon.classList.add('hidden');
+                if (lockRegistryIcon) lockRegistryIcon.classList.add('hidden');
+
+                if (registryGuestCard) registryGuestCard.classList.add('hidden');
+                if (registryWorkspace) registryWorkspace.classList.remove('hidden');
+
+                aiGuestCard.classList.add('hidden');
+                aiWorkspace.classList.remove('hidden');
+
+                settingsGuestCard.classList.add('hidden');
+                settingsPanel.classList.remove('hidden');
+            } else {
+                rolePill.className = 'hidden xl:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300 border border-slate-700';
+                rolePill.innerHTML = '<i class="fa-solid fa-lock text-amber-400"></i><span>Гость / Владелец (только свой гараж)</span>';
+
+                headerAddGarageBtn.classList.add('hidden');
+                registryAddGarageBtn.className = 'text-xs font-semibold text-slate-600 hover:text-slate-900 flex items-center gap-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 px-3 py-1.5 rounded-lg transition cursor-pointer';
+                registryAddGarageBtn.innerHTML = '<i class="fa-solid fa-lock text-amber-600"></i><span>Добавить гараж и владельца</span>';
+
+                authBtn.className = 'inline-flex items-center gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 text-xs sm:text-sm font-semibold rounded-xl shadow-sm transition cursor-pointer';
+                authBtn.title = 'Войти как администратор';
+                authBtnText.textContent = 'Войти как администратор';
+
+                guestBanner.classList.remove('hidden');
+                lockAiIcon.classList.remove('hidden');
+                lockSettingsIcon.classList.remove('hidden');
+                if (lockRegistryIcon) lockRegistryIcon.classList.remove('hidden');
+
+                if (registryGuestCard) registryGuestCard.classList.remove('hidden');
+                if (registryWorkspace) registryWorkspace.classList.add('hidden');
+
+                aiGuestCard.classList.remove('hidden');
+                aiWorkspace.classList.add('hidden');
+
+                settingsGuestCard.classList.remove('hidden');
+                settingsPanel.classList.add('hidden');
+            }
+        }
+
+        function handleAdminAddGarageClick() {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal();
+                return;
+            }
+            openAdminGarageModal();
+        }
+
+        function openAdminGarageModal(recordId = null) {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal();
+                return;
+            }
+
+            const form = document.getElementById('admin-garage-form');
+            form.reset();
+            document.getElementById('admin-edit-record-id').value = '';
+            document.getElementById('admin-garage-debt').value = String(DEFAULT_FEE);
+            document.getElementById('admin-garage-last-date').value = getTodayIso();
+            document.getElementById('admin-garage-next-date').value = getDefaultNextPaymentIso(null, 6);
+            document.getElementById('duplicate-garage-warning').classList.add('hidden');
+
+            if (recordId) {
+                const existing = garages.find(g => g.id === recordId);
+                if (!existing) return;
+                document.getElementById('admin-garage-modal-title').textContent = `Редактировать гараж №${existing.garageNumber}`;
+                document.getElementById('admin-garage-submit-btn').innerHTML = '<i class="fa-solid fa-floppy-disk mr-1.5"></i>Сохранить изменения';
+                document.getElementById('admin-edit-record-id').value = existing.id;
+                document.getElementById('admin-garage-number').value = existing.garageNumber;
+                document.getElementById('admin-garage-phone').value = existing.phone;
+                document.getElementById('admin-garage-lastname').value = existing.lastName;
+                document.getElementById('admin-garage-firstname').value = existing.firstName;
+                document.getElementById('admin-garage-middlename').value = existing.middleName || '';
+                document.getElementById('admin-garage-status').value = existing.status === 'paid' ? 'paid' : 'unpaid';
+                document.getElementById('admin-garage-debt').value = existing.status === 'paid' ? 0 : (Number(existing.debt) || DEFAULT_FEE);
+                const parsedLast = parseFlexibleDate(existing.lastPaymentDate);
+                if (parsedLast) {
+                    const y = parsedLast.getFullYear();
+                    const m = String(parsedLast.getMonth() + 1).padStart(2, '0');
+                    const d = String(parsedLast.getDate()).padStart(2, '0');
+                    document.getElementById('admin-garage-last-date').value = `${y}-${m}-${d}`;
+                } else {
+                    document.getElementById('admin-garage-last-date').value = '';
+                }
+                document.getElementById('admin-garage-next-date').value = existing.nextPaymentDate || getDefaultNextPaymentIso(null, 6);
+                document.getElementById('admin-garage-note').value = existing.note || '';
+            } else {
+                document.getElementById('admin-garage-modal-title').textContent = 'Добавить гараж и владельца';
+                document.getElementById('admin-garage-submit-btn').innerHTML = '<i class="fa-solid fa-check mr-1.5"></i>Сохранить гараж и владельца';
+            }
+
+            handleAdminStatusSelectChange();
+            document.getElementById('admin-garage-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('admin-garage-number').focus(), 50);
+        }
+
+        function closeAdminGarageModal() {
+            document.getElementById('admin-garage-modal').classList.add('hidden');
+        }
+
+        function handleAdminStatusSelectChange() {
+            const status = document.getElementById('admin-garage-status').value;
+            const debtInput = document.getElementById('admin-garage-debt');
+            if (status === 'paid') {
+                debtInput.value = '0';
+                debtInput.disabled = true;
+                debtInput.classList.add('opacity-60');
+            } else {
+                debtInput.disabled = false;
+                debtInput.classList.remove('opacity-60');
+                if (!Number(debtInput.value)) {
+                    debtInput.value = String(DEFAULT_FEE);
+                }
+            }
+        }
+
+        function checkDuplicateGarageNumber() {
+            const editId = document.getElementById('admin-edit-record-id').value;
+            const rawNum = document.getElementById('admin-garage-number').value.replace(/№/g, '').trim().toLowerCase();
+            const warningEl = document.getElementById('duplicate-garage-warning');
+            const warningText = document.getElementById('duplicate-garage-warning-text');
+
+            if (!rawNum) {
+                warningEl.classList.add('hidden');
+                return;
+            }
+
+            const match = garages.find(g => String(g.garageNumber).trim().toLowerCase() === rawNum && g.id !== editId);
+            if (match) {
+                warningText.textContent = `Гараж №${match.garageNumber} уже закреплён за владельцем ${formatFullName(match)}. Выберите действие:`;
+                warningEl.classList.remove('hidden');
+            } else {
+                warningEl.classList.add('hidden');
+            }
+        }
+
+        function handleAdminGarageSubmit(event) {
+            event.preventDefault();
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal();
+                return;
+            }
+
+            const editId = document.getElementById('admin-edit-record-id').value.trim();
+            const garageNumber = document.getElementById('admin-garage-number').value.replace(/№/g, '').trim();
+            const lastName = document.getElementById('admin-garage-lastname').value.trim();
+            const firstName = document.getElementById('admin-garage-firstname').value.trim();
+            const middleName = document.getElementById('admin-garage-middlename').value.trim();
+            const phone = document.getElementById('admin-garage-phone').value.trim();
+            const status = document.getElementById('admin-garage-status').value === 'paid' ? 'paid' : 'unpaid';
+            const rawDebt = Number(document.getElementById('admin-garage-debt').value);
+            const debt = status === 'paid' ? 0 : (isNaN(rawDebt) ? DEFAULT_FEE : Math.max(0, rawDebt));
+            const lastPaymentDate = document.getElementById('admin-garage-last-date').value || (status === 'paid' ? getTodayIso() : '');
+            const nextPaymentDate = document.getElementById('admin-garage-next-date').value || getDefaultNextPaymentIso(lastPaymentDate || getTodayIso(), 6);
+            const noteInput = document.getElementById('admin-garage-note').value.trim();
+
+            if (!garageNumber || !lastName || !firstName || !phone) return;
+
+            const fullName = [lastName, firstName, middleName].filter(Boolean).join(' ');
+
+            if (editId) {
+                const idx = garages.findIndex(g => g.id === editId);
+                if (idx >= 0) {
+                    garages[idx] = {
+                        ...garages[idx],
+                        garageNumber,
+                        lastName,
+                        firstName,
+                        middleName,
+                        phone,
+                        status,
+                        debt,
+                        lastPaymentDate,
+                        nextPaymentDate,
+                        note: noteInput || (status === 'paid' ? 'Оплачено' : 'Должник')
+                    };
+                    saveState();
+                    renderRegistry();
+                    renderMyGarageCard();
+                    closeAdminGarageModal();
+                    triggerPhoneNotification(
+                        `Обновлён гараж №${garageNumber}`,
+                        `${fullName}, след. оплата: ${formatDisplayDate(nextPaymentDate)}`
+                    );
+                }
+                return;
+            }
+
+            const dupIndex = garages.findIndex(g => String(g.garageNumber).trim().toLowerCase() === garageNumber.toLowerCase());
+            const dupMode = document.getElementById('dup-mode-add')?.checked ? 'add' : 'replace';
+
+            if (dupIndex >= 0 && dupMode === 'replace') {
+                garages[dupIndex] = {
+                    ...garages[dupIndex],
+                    garageNumber,
+                    lastName,
+                    firstName,
+                    middleName,
+                    phone,
+                    status,
+                    debt,
+                    lastPaymentDate,
+                    nextPaymentDate,
+                    note: noteInput || 'Владелец заменён администратором'
+                };
+                saveState();
+                renderRegistry();
+                renderMyGarageCard();
+                closeAdminGarageModal();
+                triggerPhoneNotification(
+                    `Смена владельца: Гараж №${garageNumber}`,
+                    `Новый владелец: ${fullName}, тел: ${phone}`
+                );
+                return;
+            }
+
+            const newRecord = {
+                id: String(Date.now() + Math.random()),
+                garageNumber,
+                lastName,
+                firstName,
+                middleName,
+                phone,
+                status,
+                debt,
+                lastPaymentDate,
+                nextPaymentDate,
+                note: noteInput || (dupIndex >= 0 ? 'Дополнительная запись по гаражу' : 'Добавлено администратором')
+            };
+
+            garages.push(newRecord);
+            saveState();
+            renderRegistry();
+            renderMyGarageCard();
+            closeAdminGarageModal();
+
+            triggerPhoneNotification(
+                `Добавлен гараж №${garageNumber}`,
+                `${fullName}, тел: ${phone} (${status === 'paid' ? 'Оплачено' : 'Долг ' + formatCurrency(debt)})`
+            );
+        }
+
+        function handleAiShortcutClick() {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal('ai');
+                return;
+            }
+            switchTab('ai');
+        }
+
+        function updateTgStatusText() {
+            const el = document.getElementById('tg-status-text');
+            if (notifSettings.tgToken && notifSettings.tgChatId) {
+                el.innerHTML = '<span class="text-emerald-600 font-semibold"><i class="fa-solid fa-circle-check mr-1"></i>Telegram подключён: уведомления будут отправляться в бот и на экран.</span>';
+            } else {
+                el.textContent = 'Если поля пустые, работает встроенная демонстрация уведомлений на экране.';
+            }
+        }
+
+        function resetDemoData() {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal('settings');
+                return;
+            }
+            localStorage.removeItem(STORAGE_KEYS.garages);
+            localStorage.removeItem(STORAGE_KEYS.notifs);
+            loadState();
+            renderAll();
+            triggerPhoneNotification('База сброшена', 'Восстановлен исходный список гаражей КПСК «Полёт-1».');
+        }
+
+        // ==========================================
+        // 3. НАВИГАЦИЯ И ВКЛАДКИ
+        // ==========================================
+        function switchTab(tabName) {
+            const tabs = ['my-garage', 'registry', 'register', 'ai', 'settings'];
+            tabs.forEach(t => {
+                const section = document.getElementById(`tab-${t}`);
+                const btn = document.getElementById(`tab-btn-${t}`);
+                if (!section || !btn) return;
+                if (t === tabName) {
+                    section.classList.remove('hidden');
+                    btn.classList.remove('border-transparent', 'text-slate-400', 'font-medium');
+                    btn.classList.add('border-blue-500', 'text-white', 'bg-slate-800/60', 'font-semibold');
+                } else {
+                    section.classList.add('hidden');
+                    btn.classList.add('border-transparent', 'text-slate-400', 'font-medium');
+                    btn.classList.remove('border-blue-500', 'text-white', 'bg-slate-800/60', 'font-semibold');
+                }
+            });
+            if (tabName === 'my-garage') {
+                renderPublicSummary();
+                renderMyGarageCard();
+            } else if (tabName === 'registry') {
+                renderRegistry();
+            } else if (tabName === 'ai' && isAdminAuthenticated) {
+                setTimeout(() => document.getElementById('ai-chat-input')?.focus(), 50);
+            }
+        }
+
+        function setFilter(filterName) {
+            currentFilter = filterName;
+            const filterButtons = {
+                all: document.getElementById('filter-all'),
+                paid: document.getElementById('filter-paid'),
+                unpaid: document.getElementById('filter-unpaid')
+            };
+
+            Object.entries(filterButtons).forEach(([key, btn]) => {
+                if (!btn) return;
+                if (key === filterName) {
+                    btn.classList.remove('text-slate-600', 'font-medium');
+                    btn.classList.add('bg-white', 'text-slate-900', 'font-semibold', 'shadow-sm');
+                } else {
+                    btn.classList.remove('bg-white', 'text-slate-900', 'font-semibold', 'shadow-sm');
+                    btn.classList.add('text-slate-600', 'font-medium');
+                }
+            });
+
+            renderRegistry();
+        }
+
+        function formatFullName(item) {
+            return [item?.lastName, item?.firstName, item?.middleName]
+                .map(part => String(part || '').trim())
+                .filter(Boolean)
+                .join(' ') || 'Не указано';
+        }
+
+        function formatCurrency(amount) {
+            const num = Number(amount) || 0;
+            return `${num.toLocaleString('ru-RU')} ₽`;
+        }
+
+        function formatPhoneInput(input) {
+            if (!input) return;
+            let digits = String(input.value || '').replace(/\D/g, '');
+            if (!digits) {
+                input.value = '';
+                return;
+            }
+            if (digits.startsWith('8')) {
+                digits = '7' + digits.slice(1);
+            } else if (!digits.startsWith('7')) {
+                digits = '7' + digits;
+            }
+            digits = digits.slice(0, 11);
+
+            let formatted = '+7';
+            if (digits.length > 1) {
+                formatted += ' (' + digits.slice(1, 4);
+            }
+            if (digits.length >= 4) {
+                formatted += ')';
+            }
+            if (digits.length > 4) {
+                formatted += ' ' + digits.slice(4, 7);
+            }
+            if (digits.length > 7) {
+                formatted += '-' + digits.slice(7, 9);
+            }
+            if (digits.length > 9) {
+                formatted += '-' + digits.slice(9, 11);
+            }
+            input.value = formatted;
+        }
+            <form id="admin-login-form" onsubmit="handleAdminLoginSubmit(event)" class="p-5 space-y-4">
+                <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-900 flex items-start gap-2.5">
+                    <i class="fa-solid fa-circle-info text-blue-600 mt-0.5"></i>
+                    <div>
+                        Стартовый PIN-код администратора: <strong class="font-mono text-sm">1234</strong>. После входа вы сможете менять статусы оплат, добавлять и удалять гаражи, пользоваться ИИ-диспетчером и задать свой PIN-код.
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wide text-slate-700 mb-1.5">PIN-код или пароль</label>
+                    <input type="password" id="admin-pin-input" required autocomplete="off" placeholder="Введите PIN-код (по умолчанию 1234)" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white">
+                    <p id="admin-login-error" class="hidden text-xs font-semibold text-rose-600 mt-1.5">
+                        <i class="fa-solid fa-circle-exclamation mr-1"></i>Неверный PIN-код. Попробуйте ещё раз (по умолчанию 1234).
+                    </p>
+                </div>
+                const rawGarage = document.getElementById('lookup-garage-number').value.replace(/№/g, '').trim().toLowerCase();
+                const rawPhone = document.getElementById('lookup-phone').value.trim();
+                const normPhone = normalizeDigits(rawPhone);
+
+                const errEl = document.getElementById('lookup-error-msg');
+                const errText = document.getElementById('lookup-error-text');
+                const notFoundEl = document.getElementById('my-garage-not-found');
+                const resultEl = document.getElementById('my-garage-result-container');
+
+                if (!rawGarage && normPhone.length < 6) {
+                    errText.textContent = 'Введите номер гаража или корректный номер телефона.';
+                    errEl.classList.remove('hidden');
+                    return;
+                }
+                errEl.classList.add('hidden');
+
+                const found = garages.find(g => {
+                    const matchGarage = rawGarage ? String(g.garageNumber).trim().toLowerCase() === rawGarage : true;
+                    const gDigits = normalizeDigits(g.phone);
+                    const matchPhone = normPhone.length >= 6 ? (gDigits === normPhone || gDigits.endsWith(normPhone) || normPhone.endsWith(gDigits)) : true;
+                    return matchGarage && matchPhone;
+                });
+
+                if (found) {
+                    activeLookupGarageId = found.id;
+                    notFoundEl.classList.add('hidden');
+                    renderMyGarageCard();
+                } else {
+                    activeLookupGarageId = null;
+                    resultEl.classList.add('hidden');
+                    resultEl.innerHTML = '';
+                    notFoundEl.classList.remove('hidden');
+                }
+            }
+
+            function resetMyGarageLookup() {
+                activeLookupGarageId = null;
+                document.getElementById('lookup-garage-number').value = '';
+                document.getElementById('lookup-phone').value = '';
+                clearLookupError();
+                document.getElementById('my-garage-not-found').classList.add('hidden');
+                const resultEl = document.getElementById('my-garage-result-container');
+                resultEl.classList.add('hidden');
+                resultEl.innerHTML = '';
+            }
+
+            function renderMyGarageCard() {
+                const resultEl = document.getElementById('my-garage-result-container');
+                if (!resultEl) return;
+
+                if (!activeLookupGarageId) {
+                    resultEl.classList.add('hidden');
+                    resultEl.innerHTML = '';
+                    return;
+                }
+
+                const item = garages.find(g => g.id === activeLookupGarageId);
+                if (!item) {
+                    resultEl.classList.add('hidden');
+                    resultEl.innerHTML = '';
+                    return;
+                }
+
+                const isPaid = item.status === 'paid';
+                const nextDateFormatted = formatDisplayDate(item.nextPaymentDate);
+                const lastDateFormatted = formatDisplayDate(item.lastPaymentDate);
+                const countdown = getNextPaymentCountdown(item.nextPaymentDate, isPaid);
+
+                const countdownClasses = {
+                    emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                    amber: 'bg-amber-50 text-amber-800 border-amber-200',
+                    rose: 'bg-rose-50 text-rose-800 border-rose-200',
+                    slate: 'bg-slate-100 text-slate-700 border-slate-200'
+                }[countdown.tone] || 'bg-slate-100 text-slate-700 border-slate-200';
+
+                resultEl.classList.remove('hidden');
+                resultEl.innerHTML = `
+                    <div class="bg-white rounded-2xl shadow-md border ${isPaid ? 'border-emerald-200' : 'border-rose-200'} overflow-hidden">
+                        <div class="${isPaid ? 'bg-emerald-600' : 'bg-rose-600'} px-6 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center text-xl font-extrabold">
+                                    №${escapeHtml(item.garageNumber)}
+                                </div>
+                                <div>
+                                    <div class="text-xs uppercase tracking-wider font-semibold text-white/85">Персональная карточка гаража • КПСК «Полёт-1»</div>
+                                    <h3 class="text-lg sm:text-xl font-extrabold">${escapeHtml(formatFullName(item))}</h3>
+                                </div>
+                            </div>
+                            <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs sm:text-sm font-extrabold self-start sm:self-center shadow-xs">
+                                <i class="fa-solid ${isPaid ? 'fa-circle-check text-emerald-600' : 'fa-circle-exclamation text-rose-600'}"></i>
+                                <span>${isPaid ? 'Взнос оплачен' : 'Требуется оплата / есть долг'}</span>
+                            </div>
+                        </div>
+
+                        <div class="p-6 space-y-5">
+                            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                    <div class="text-xs font-semibold text-slate-500">Статус оплаты</div>
+                                    <div class="mt-1 text-base font-extrabold ${isPaid ? 'text-emerald-600' : 'text-rose-600'}">
+                                        ${isPaid ? 'Оплачено' : 'Не оплачено'}
+                                    </div>
+                                    <div class="text-xs text-slate-500 mt-0.5">
+                                        ${isPaid ? 'Задолженность отсутствует' : 'Текущая сумма долга: ' + formatCurrency(item.debt)}
+                                    </div>
+                                </div>
+
+                                <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200/80">
+                                    <div class="text-xs font-semibold text-blue-700">Дата следующей оплаты</div>
+                                    <div class="mt-1 text-base sm:text-lg font-extrabold text-slate-900">
+                                        ${escapeHtml(nextDateFormatted)}
+                                    </div>
+                                    <div class="mt-1.5">
+                                        <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${countdownClasses}">
+                                            ${escapeHtml(countdown.label)}
+                                        </span>
+                                    </div>
+                                </div>
+
+                                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                    <div class="text-xs font-semibold text-slate-500">Дата последней оплаты</div>
+                                    <div class="mt-1 text-base font-bold text-slate-800">
+                                        ${escapeHtml(lastDateFormatted)}
+                                    </div>
+                                    <div class="text-xs text-slate-400 mt-0.5">Телефон: ${escapeHtml(item.phone)}</div>
+                                </div>
+
+                                <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                    <div class="text-xs font-semibold text-slate-500">Сумма к оплате / долг</div>
+                                    <div class="mt-1 text-base sm:text-lg font-extrabold ${isPaid ? 'text-slate-700' : 'text-rose-600'}">
+                                        ${isPaid ? '0 ₽' : formatCurrency(item.debt || DEFAULT_FEE)}
+                                    </div>
+                                    <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(item.note || 'По данным учёта КПСК')}</div>
+                                </div>
+                            </div>
+
+                            <div class="rounded-xl p-4 ${isPaid ? 'bg-emerald-50/70 border border-emerald-200 text-emerald-950' : 'bg-amber-50 border border-amber-200 text-amber-950'} flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
+                                <div class="flex items-start gap-2.5">
+                                    <i class="fa-solid ${isPaid ? 'fa-calendar-check text-emerald-600' : 'fa-bell text-amber-600'} mt-0.5 text-base shrink-0"></i>
+                                    <div>
+                                        ${isPaid
+                                            ? `Ваш взнос по гаражу №${escapeHtml(item.garageNumber)} оплачен. Следующая плановая дата оплаты — <strong>${escapeHtml(nextDateFormatted)}</strong> (${escapeHtml(countdown.label)}).`
+                                            : `По гаражу №${escapeHtml(item.garageNumber)} числится задолженность <strong>${formatCurrency(item.debt || DEFAULT_FEE)}</strong>. Ближайшая дата оплаты — <strong>${escapeHtml(nextDateFormatted)}</strong> (${escapeHtml(countdown.label)}).`
+                                        }
+                                    </div>
+                                </div>
+                                ${isAdminAuthenticated
+                                    ? `<button onclick="openAdminGarageModal('${item.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition cursor-pointer">
+                                         <i class="fa-solid fa-pen mr-1"></i>Изменить дату и статус
+                                       </button>`
+                                    : ''
+                                }
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }
+
+            function togglePaymentStatus(id) {
+                if (!isAdminAuthenticated) {
+                    openAdminLoginModal();
+                    return;
+                }
+                const item = garages.find(g => g.id === id);
+                if (!item) return;
+
+                const todayIso = getTodayIso();
+                if (item.status === 'paid') {
+                    item.status = 'unpaid';
+                    item.debt = DEFAULT_FEE;
+                    item.note = 'Отмечен как неплательщик';
+                } else {
+                    item.status = 'paid';
+                    item.debt = 0;
+                    item.lastPaymentDate = todayIso;
+                    item.nextPaymentDate = getDefaultNextPaymentIso(todayIso, 6);
+                    item.note = 'Оплачено вручную';
+                }
+                saveState();
+                renderRegistry();
+                renderMyGarageCard();
+            }
+
+            function deleteGarageRecord(id) {
+                if (!isAdminAuthenticated) {
+                    openAdminLoginModal();
+                    return;
+                }
+                garages = garages.filter(g => g.id !== id);
+                if (activeLookupGarageId === id) {
+                    activeLookupGarageId = null;
+                }
+                saveState();
+                renderRegistry();
+                renderMyGarageCard();
+                showPhoneToast('Запись удалена', 'Гараж удалён из реестра КПСК «Полёт-1».');
+            }
+
+            function renderNotifications() {
+                const unreadCount = notifications.filter(n => n.unread).length;
+                const badge = document.getElementById('notif-badge');
+                if (unreadCount > 0) {
+                    badge.textContent = unreadCount;
+                    badge.classList.remove('hidden');
+                } else {
+                    badge.classList.add('hidden');
+                }
+
+                const list = document.getElementById('notif-list');
+                list.innerHTML = '';
+
+                if (notifications.length === 0) {
+                    list.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">Уведомлений пока нет</div>';
+                    return;
+                }
+
+                notifications.forEach(n => {
+                    const item = document.createElement('div');
+                    item.className = `p-3.5 text-xs transition ${n.unread ? 'bg-blue-50/60' : 'bg-white'}`;
+                    item.innerHTML = `
+                        <div class="flex items-center justify-between gap-2 mb-1">
+                            <span class="font-bold text-slate-900">${escapeHtml(n.title)}</span>
+                            <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(n.time)}</span>
+                        </div>
+                        <p class="text-slate-600 leading-relaxed">${escapeHtml(n.message)}</p>
+                    `;
+                    list.appendChild(item);
+                });
+            }
+
+            function toggleNotificationsDropdown(forceState) {
+                const dropdown = document.getElementById('notif-dropdown');
+                if (typeof forceState === 'boolean') {
+                    dropdown.classList.toggle('hidden', !forceState);
+                } else {
+                    dropdown.classList.toggle('hidden');
+                }
+            }
+
+            function markAllNotificationsRead() {
+                notifications.forEach(n => n.unread = false);
+                saveState();
+                renderNotifications();
+            }
+
+            // Закрытие выпадающего списка уведомлений при клике вне его
+            document.addEventListener('click', (e) => {
+                const dropdown = document.getElementById('notif-dropdown');
+                const bellBtn = document.getElementById('notif-bell-btn');
+                if (dropdown && bellBtn && !dropdown.classList.contains('hidden') && !dropdown.contains(e.target) && !bellBtn.contains(e.target)) {
+                    dropdown.classList.add('hidden');
+                }
+            });
+
+            // ==========================================
+            // 6. ВСТРОЕННЫЙ ИИ-ПОМОЩНИК (GEMINI API)
+            // ==========================================
+            function sendQuickAiPrompt(text) {
+                const input = document.getElementById('ai-chat-input');
+                input.value = text;
+                handleAiChatSubmit(new Event('submit'));
+            }
+
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.querySelector('input[name="lastName"]')?.focus(), 50);
+        }
+
+        function closeRegisterModal() {
+            const modal = document.getElementById('guest-register-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function showPhoneToast(title, message) {
+            const container = document.getElementById('phone-toast-container');
+            if (!container) return;
+
+            const toast = document.createElement('div');
+            toast.className = 'phone-toast-enter pointer-events-auto bg-slate-900/95 text-white border border-slate-700 rounded-2xl shadow-2xl p-4 backdrop-blur-md';
+            toast.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <div class="w-9 h-9 rounded-xl bg-blue-500/20 border border-blue-400/30 text-blue-300 flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-mobile-screen-button text-sm"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <span class="text-[10px] font-bold uppercase tracking-wider text-blue-300">КПСК «Полёт-1» • Уведомление</span>
+                            <button type="button" onclick="this.closest('.phone-toast-enter')?.remove()" class="text-slate-400 hover:text-white text-xs cursor-pointer">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                        <div class="font-bold text-sm text-white mt-0.5">${escapeHtml(title)}</div>
+                        <div class="text-xs text-slate-300 mt-0.5 leading-relaxed">${escapeHtml(message)}</div>
+                    </div>
+                </div>
+            `;
+            container.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'transition-opacity', 'duration-300');
+                setTimeout(() => toast.remove(), 320);
+            }, 5000);
+        }
+
+        function triggerPhoneNotification(title, message) {
+            const timeLabel = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+            notifications.unshift({
+                id: String(Date.now() + Math.random()),
+                title,
+                message,
+                time: `Сегодня, ${timeLabel}`,
+                unread: true
+            });
+            if (notifications.length > 50) {
+                notifications = notifications.slice(0, 50);
+            }
+            saveState();
+            renderNotifications();
+
+            if (notifSettings.pushEnabled) {
+                showPhoneToast(title, message);
+            }
+
+            if (notifSettings.tgToken && notifSettings.tgChatId) {
+                const tgText = `🏢 КПСК «Полёт-1»\n🔔 *${title}*\n${message}`;
+                fetch(`https://api.telegram.org/bot${encodeURIComponent(notifSettings.tgToken)}/sendMessage`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        chat_id: notifSettings.tgChatId,
+                        text: tgText,
+                        parse_mode: 'Markdown'
+                    })
+                }).catch(() => {});
+            }
+        }
+
+        function sendTestNotification() {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal('settings');
+                return;
+            }
+            triggerPhoneNotification(
+                'Тестовое уведомление на телефон',
+                'Проверка связи прошла успешно для КПСК «Полёт-1».'
+            );
+        }
+
+        function handleRegisterSubmit(event, source = 'inline') {
+            event.preventDefault();
+            const form = event.target;
+            if (!form) return;
+
+            const lastName = String(form.elements.lastName?.value || '').trim();
+            const firstName = String(form.elements.firstName?.value || '').trim();
+            const middleName = String(form.elements.middleName?.value || '').trim();
+            const garageNumber = String(form.elements.garageNumber?.value || '').replace(/№/g, '').trim();
+            const phone = String(form.elements.phone?.value || '').trim();
+            const status = form.elements.status?.value === 'paid' ? 'paid' : 'unpaid';
+
+            if (!lastName || !firstName || !garageNumber || !phone) return;
+
+            const fullName = [lastName, firstName, middleName].filter(Boolean).join(' ');
+            const todayIso = getTodayIso();
+            const defaultNextIso = getDefaultNextPaymentIso(todayIso, 6);
+
+            // Проверяем, есть ли уже такой гараж — если да, обновляем, иначе добавляем
+            const existingIndex = garages.findIndex(g => String(g.garageNumber).toLowerCase() === garageNumber.toLowerCase());
+            const newRecord = {
+                id: existingIndex >= 0 ? garages[existingIndex].id : String(Date.now()),
+                garageNumber,
+                lastName,
+                firstName,
+                middleName,
+                phone,
+                status,
+                debt: status === 'paid' ? 0 : DEFAULT_FEE,
+                lastPaymentDate: status === 'paid' ? todayIso : (existingIndex >= 0 ? garages[existingIndex].lastPaymentDate : ''),
+                nextPaymentDate: existingIndex >= 0 && garages[existingIndex].nextPaymentDate ? garages[existingIndex].nextPaymentDate : defaultNextIso,
+                note: existingIndex >= 0 ? 'Данные обновлены владельцем' : 'Самостоятельная регистрация'
+            };
+
+            if (existingIndex >= 0) {
+                garages[existingIndex] = newRecord;
+            } else {
+                garages.push(newRecord);
+            }
+
+            saveState();
+            renderRegistry();
+            renderMyGarageCard();
+            form.reset();
+
+            if (source === 'modal') {
+                closeRegisterModal();
+            } else {
+                activeLookupGarageId = newRecord.id;
+                switchTab('my-garage');
+            }
+
+            // Отправляем уведомление на телефон председателя
+            const notifTitle = `Новый участник: Гараж №${garageNumber}`;
+            const notifBody = `${fullName}, тел: ${phone} (${status === 'paid' ? 'Оплачено' : 'Не оплачено'})`;
+            triggerPhoneNotification(notifTitle, notifBody);
+        }
+
+        function renderRegistry() {
+            const query = (document.getElementById('search-input').value || '').toLowerCase().trim();
+
+            // Считаем статистику по всей базе
+            const totalCount = garages.length;
+            const paidItems = garages.filter(g => g.status === 'paid');
+            const unpaidItems = garages.filter(g => g.status !== 'paid');
+            const totalDebt = unpaidItems.reduce((sum, g) => sum + (Number(g.debt) || 0), 0);
+            const paidPercent = totalCount > 0 ? Math.round((paidItems.length / totalCount) * 100) : 0;
+
+            renderPublicSummary(totalCount, paidItems.length, unpaidItems.length);
+
+            if (!isAdminAuthenticated) {
+                return;
+            }
+
+            document.getElementById('stat-total').textContent = totalCount;
+            document.getElementById('stat-paid').textContent = paidItems.length;
+            document.getElementById('stat-paid-percent').textContent = `${paidPercent}%`;
+            document.getElementById('stat-unpaid').textContent = unpaidItems.length;
+            document.getElementById('stat-debt').textContent = formatCurrency(totalDebt);
+
+            document.getElementById('count-all').textContent = `(${totalCount})`;
+            document.getElementById('count-paid').textContent = `(${paidItems.length})`;
+            document.getElementById('count-unpaid').textContent = `(${unpaidItems.length})`;
+
+            // Сортировка по номеру гаража (числовая где возможно)
+            const sorted = [...garages].sort((a, b) => {
+                const numA = parseInt(a.garageNumber, 10);
+                const numB = parseInt(b.garageNumber, 10);
+                if (!isNaN(numA) && !isNaN(numB)) return numA - numB;
+                return String(a.garageNumber).localeCompare(String(b.garageNumber));
+            });
+
+            // Фильтрация
+            const filtered = sorted.filter(item => {
+                if (currentFilter === 'paid' && item.status !== 'paid') return false;
+                if (currentFilter === 'unpaid' && item.status === 'paid') return false;
+
+                if (query) {
+                    const fullName = formatFullName(item).toLowerCase();
+                    const gNum = String(item.garageNumber).toLowerCase();
+                    const phone = String(item.phone).toLowerCase();
+                    return fullName.includes(query) || gNum.includes(query) || phone.includes(query);
+                }
+                return true;
+            });
+
+            const tbody = document.getElementById('registry-table-body');
+            const mobileList = document.getElementById('registry-mobile-list');
+            const emptyState = document.getElementById('registry-empty');
+
+            tbody.innerHTML = '';
+            mobileList.innerHTML = '';
+
+            if (filtered.length === 0) {
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            filtered.forEach(item => {
+                const isPaid = item.status === 'paid';
+                const badgeHtml = isPaid
+                    ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200"><span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>Оплачено</span>'
+                    : '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-700 border border-rose-200"><span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>Неплательщик</span>';
+
+                const toggleBtnHtml = `<div class="inline-flex items-center gap-1.5">
+                     <button onclick="togglePaymentStatus('${item.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold ${isPaid ? 'text-rose-600 hover:bg-rose-50 border border-rose-200' : 'text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200'} transition cursor-pointer" title="${isPaid ? 'Перевести в неплательщики' : 'Отметить как оплаченный'}">
+                       ${isPaid ? 'В должники' : '<i class=\\"fa-solid fa-check mr-1\\"></i>Оплачено'}
+                     </button>
+                     <button onclick="openAdminGarageModal('${item.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-blue-600 hover:bg-blue-50 border border-blue-200 transition cursor-pointer" title="Редактировать гараж и владельца">
+                       <i class="fa-solid fa-pen"></i>
+                     </button>
+                     <button onclick="deleteGarageRecord('${item.id}')" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition cursor-pointer" title="Удалить запись">
+                       <i class="fa-solid fa-trash-can"></i>
+                     </button>
+                   </div>`;
+
+                const nextDateStr = formatDisplayDate(item.nextPaymentDate);
+                const lastDateStr = formatDisplayDate(item.lastPaymentDate);
+
+                // Строка таблицы (Десктоп)
+                const tr = document.createElement('tr');
+                tr.className = `hover:bg-slate-50/90 transition ${!isPaid ? 'bg-rose-50/20' : ''}`;
+                tr.innerHTML = `
+                    <td class="py-3.5 px-4 font-extrabold text-slate-900">
+                        <span class="inline-flex items-center justify-center min-w-[38px] px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-xs">
+                            № ${escapeHtml(item.garageNumber)}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4 font-semibold text-slate-800">${escapeHtml(formatFullName(item))}</td>
+                    <td class="py-3.5 px-4 text-slate-600 font-mono text-xs">${escapeHtml(item.phone)}</td>
+                    <td class="py-3.5 px-4">${badgeHtml}</td>
+                    <td class="py-3.5 px-4 font-bold ${isPaid ? 'text-slate-400' : 'text-rose-600'}">
+                        ${isPaid ? '0 ₽' : formatCurrency(item.debt)}
+                    </td>
+                    <td class="py-3.5 px-4 text-xs font-bold text-slate-800">
+                        <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-blue-50 text-blue-800 border border-blue-200">
+                            <i class="fa-regular fa-calendar-check text-blue-600"></i>${escapeHtml(nextDateStr)}
+                        </span>
+                    </td>
+                    <td class="py-3.5 px-4 text-xs text-slate-500">
+                        <div>Посл.: ${escapeHtml(lastDateStr)}</div>
+                        ${item.note ? `<div class="text-[11px] text-slate-400 truncate max-w-[160px]">${escapeHtml(item.note)}</div>` : ''}
+                    </td>
+                    <td class="py-3.5 px-4 text-right">${toggleBtnHtml}</td>
+                `;
+                tbody.appendChild(tr);
+
+                // Карточка (Мобильная)
+                const card = document.createElement('div');
+                card.className = `p-4 space-y-3 ${!isPaid ? 'bg-rose-50/25' : 'bg-white'}`;
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <span class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-extrabold text-xs">
+                                Гараж № ${escapeHtml(item.garageNumber)}
+                            </span>
+                            ${badgeHtml}
+                        </div>
+                        <span class="font-extrabold text-sm ${isPaid ? 'text-emerald-600' : 'text-rose-600'}">
+                            ${isPaid ? 'Долга нет' : 'Долг: ' + formatCurrency(item.debt)}
+                        </span>
+                    </div>
+                    <div>
+                        <div class="font-bold text-slate-900 text-sm">${escapeHtml(formatFullName(item))}</div>
+                        <div class="text-xs text-slate-500 font-mono mt-0.5"><i class="fa-solid fa-phone text-[10px] mr-1"></i>${escapeHtml(item.phone)}</div>
+                        <div class="text-xs font-semibold text-blue-700 mt-1"><i class="fa-regular fa-calendar-check mr-1"></i>Следующая оплата: ${escapeHtml(nextDateStr)}</div>
+                    </div>
+                    <div class="flex items-center justify-between pt-2 border-t border-slate-100">
+                        <span class="text-[11px] text-slate-400">${escapeHtml(item.note || lastDateStr || '')}</span>
+                        ${toggleBtnHtml}
+                    </div>
+                `;
+                mobileList.appendChild(card);
+            });
+        }
+
+        function renderPublicSummary(totalCount = null, paidCount = null, unpaidCount = null) {
+            const total = totalCount !== null ? totalCount : garages.length;
+            const paid = paidCount !== null ? paidCount : garages.filter(g => g.status === 'paid').length;
+            const unpaid = unpaidCount !== null ? unpaidCount : garages.filter(g => g.status !== 'paid').length;
+
+            const elTotal = document.getElementById('public-stat-total');
+            const elPaid = document.getElementById('public-stat-paid');
+            const elUnpaid = document.getElementById('public-stat-unpaid');
+
+            if (elTotal) elTotal.textContent = total;
+            if (elPaid) elPaid.textContent = paid;
+            if (elUnpaid) elUnpaid.textContent = unpaid;
+        }
+
+        function clearLookupError() {
+            const errEl = document.getElementById('lookup-error-msg');
+            if (errEl) errEl.classList.add('hidden');
+        }
+
+        function normalizeDigits(phone) {
+            let digits = String(phone || '').replace(/\D/g, '');
+            if (digits.length === 11 && digits.startsWith('8')) {
+                digits = '7' + digits.slice(1);
+            }
+            return digits;
+        }
+
+        function handleMyGarageLookup(event) {
+            event.preventDefault();
+            const rawGarage = document.getElementById('lookup-garage-number').value.replace(/№/g, '').trim().toLowerCase();
+            const rawPhone = document.getElementById('lookup-phone').value.trim();
+            const normPhone = normalizeDigits(rawPhone);
+
+            const errEl = document.getElementById('lookup-error-msg');
+            const errText = document.getElementById('lookup-error-text');
+            const notFoundEl = document.getElementById('my-garage-not-found');
+            const resultEl = document.getElementById('my-garage-result-container');
+
+            if (!rawGarage && normPhone.length < 6) {
+                errText.textContent = 'Введите номер гаража или корректный номер телефона.';
+                errEl.classList.remove('hidden');
+                return;
+            }
+            errEl.classList.add('hidden');
+
+            const found = garages.find(g => {
+                const matchGarage = rawGarage ? String(g.garageNumber).trim().toLowerCase() === rawGarage : true;
+                const gDigits = normalizeDigits(g.phone);
+                const matchPhone = normPhone.length >= 6 ? (gDigits === normPhone || gDigits.endsWith(normPhone) || normPhone.endsWith(gDigits)) : true;
+                return matchGarage && matchPhone;
+            });
+
+            if (found) {
+                activeLookupGarageId = found.id;
+                notFoundEl.classList.add('hidden');
+                renderMyGarageCard();
+            } else {
+                activeLookupGarageId = null;
+                resultEl.classList.add('hidden');
+                resultEl.innerHTML = '';
+                notFoundEl.classList.remove('hidden');
+            }
+        }
+
+        function resetMyGarageLookup() {
+            activeLookupGarageId = null;
+            document.getElementById('lookup-garage-number').value = '';
+            document.getElementById('lookup-phone').value = '';
+            clearLookupError();
+            document.getElementById('my-garage-not-found').classList.add('hidden');
+            const resultEl = document.getElementById('my-garage-result-container');
+            resultEl.classList.add('hidden');
+            resultEl.innerHTML = '';
+        }
+
+        function renderMyGarageCard() {
+            const resultEl = document.getElementById('my-garage-result-container');
+            if (!resultEl) return;
+
+            if (!activeLookupGarageId) {
+                resultEl.classList.add('hidden');
+                resultEl.innerHTML = '';
+                return;
+            }
+
+            const item = garages.find(g => g.id === activeLookupGarageId);
+            if (!item) {
+                resultEl.classList.add('hidden');
+                resultEl.innerHTML = '';
+                return;
+            }
+
+            const isPaid = item.status === 'paid';
+            const nextDateFormatted = formatDisplayDate(item.nextPaymentDate);
+            const lastDateFormatted = formatDisplayDate(item.lastPaymentDate);
+            const countdown = getNextPaymentCountdown(item.nextPaymentDate, isPaid);
+
+            const countdownClasses = {
+                emerald: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+                amber: 'bg-amber-50 text-amber-800 border-amber-200',
+                rose: 'bg-rose-50 text-rose-800 border-rose-200',
+                slate: 'bg-slate-100 text-slate-700 border-slate-200'
+            }[countdown.tone] || 'bg-slate-100 text-slate-700 border-slate-200';
+
+            resultEl.classList.remove('hidden');
+            resultEl.innerHTML = `
+                <div class="bg-white rounded-2xl shadow-md border ${isPaid ? 'border-emerald-200' : 'border-rose-200'} overflow-hidden">
+                    <div class="${isPaid ? 'bg-emerald-600' : 'bg-rose-600'} px-6 py-4 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div class="flex items-center gap-3">
+                            <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center text-xl font-extrabold">
+                                №${escapeHtml(item.garageNumber)}
+                            </div>
+                            <div>
+                                <div class="text-xs uppercase tracking-wider font-semibold text-white/85">Персональная карточка гаража • КПСК «Полёт-1»</div>
+                                <h3 class="text-lg sm:text-xl font-extrabold">${escapeHtml(formatFullName(item))}</h3>
+                            </div>
+                        </div>
+                        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white text-slate-900 text-xs sm:text-sm font-extrabold self-start sm:self-center shadow-xs">
+                            <i class="fa-solid ${isPaid ? 'fa-circle-check text-emerald-600' : 'fa-circle-exclamation text-rose-600'}"></i>
+                            <span>${isPaid ? 'Взнос оплачен' : 'Требуется оплата / есть долг'}</span>
+                        </div>
+                    </div>
+
+                    <div class="p-6 space-y-5">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <div class="text-xs font-semibold text-slate-500">Статус оплаты</div>
+                                <div class="mt-1 text-base font-extrabold ${isPaid ? 'text-emerald-600' : 'text-rose-600'}">
+                                    ${isPaid ? 'Оплачено' : 'Не оплачено'}
+                                </div>
+                                <div class="text-xs text-slate-500 mt-0.5">
+                                    ${isPaid ? 'Задолженность отсутствует' : 'Текущая сумма долга: ' + formatCurrency(item.debt)}
+                                </div>
+                            </div>
+
+                            <div class="p-4 rounded-xl bg-blue-50/70 border border-blue-200/80">
+                                <div class="text-xs font-semibold text-blue-700">Дата следующей оплаты</div>
+                                <div class="mt-1 text-base sm:text-lg font-extrabold text-slate-900">
+                                    ${escapeHtml(nextDateFormatted)}
+                                </div>
+                                <div class="mt-1.5">
+                                    <span class="inline-block px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${countdownClasses}">
+                                        ${escapeHtml(countdown.label)}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <div class="text-xs font-semibold text-slate-500">Дата последней оплаты</div>
+                                <div class="mt-1 text-base font-bold text-slate-800">
+                                    ${escapeHtml(lastDateFormatted)}
+                                </div>
+                                <div class="text-xs text-slate-400 mt-0.5">Телефон: ${escapeHtml(item.phone)}</div>
+                            </div>
+
+                            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200/80">
+                                <div class="text-xs font-semibold text-slate-500">Сумма к оплате / долг</div>
+                                <div class="mt-1 text-base sm:text-lg font-extrabold ${isPaid ? 'text-slate-700' : 'text-rose-600'}">
+                                    ${isPaid ? '0 ₽' : formatCurrency(item.debt || DEFAULT_FEE)}
+                                </div>
+                                <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(item.note || 'По данным учёта КПСК')}</div>
+                            </div>
+                        </div>
+
+                        <div class="rounded-xl p-4 ${isPaid ? 'bg-emerald-50/70 border border-emerald-200 text-emerald-950' : 'bg-amber-50 border border-amber-200 text-amber-950'} flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
+                            <div class="flex items-start gap-2.5">
+                                <i class="fa-solid ${isPaid ? 'fa-calendar-check text-emerald-600' : 'fa-bell text-amber-600'} mt-0.5 text-base shrink-0"></i>
+                                <div>
+                                    ${isPaid
+                                        ? `Ваш взнос по гаражу №${escapeHtml(item.garageNumber)} оплачен. Следующая плановая дата оплаты — <strong>${escapeHtml(nextDateFormatted)}</strong> (${escapeHtml(countdown.label)}).`
+                                        : `По гаражу №${escapeHtml(item.garageNumber)} числится задолженность <strong>${formatCurrency(item.debt || DEFAULT_FEE)}</strong>. Ближайшая дата оплаты — <strong>${escapeHtml(nextDateFormatted)}</strong> (${escapeHtml(countdown.label)}).`
+                                    }
+                                </div>
+                            </div>
+                            ${isAdminAuthenticated
+                                ? `<button onclick="openAdminGarageModal('${item.id}')" class="px-3.5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold shrink-0 transition cursor-pointer">
+                                     <i class="fa-solid fa-pen mr-1"></i>Изменить дату и статус
+                                   </button>`
+                                : ''
+                            }
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function togglePaymentStatus(id) {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal();
+                return;
+            }
+            const item = garages.find(g => g.id === id);
+            if (!item) return;
+
+            const todayIso = getTodayIso();
+            if (item.status === 'paid') {
+                item.status = 'unpaid';
+                item.debt = DEFAULT_FEE;
+                item.note = 'Отмечен как неплательщик';
+            } else {
+                item.status = 'paid';
+                item.debt = 0;
+                item.lastPaymentDate = todayIso;
+                item.nextPaymentDate = getDefaultNextPaymentIso(todayIso, 6);
+                item.note = 'Оплачено вручную';
+            }
+            saveState();
+            renderRegistry();
+            renderMyGarageCard();
+        }
+
+        function deleteGarageRecord(id) {
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal();
+                return;
+            }
+            garages = garages.filter(g => g.id !== id);
+            if (activeLookupGarageId === id) {
+                activeLookupGarageId = null;
+            }
+            saveState();
+            renderRegistry();
+            renderMyGarageCard();
+            showPhoneToast('Запись удалена', 'Гараж удалён из реестра КПСК «Полёт-1».');
+        }
+
+            const fullName = [lastName, firstName, middleName].filter(Boolean).join(' ');
+            const todayIso = getTodayIso();
+            const defaultNextIso = getDefaultNextPaymentIso(todayIso, 6);
+
+            // Проверяем, есть ли уже такой гараж — если да, обновляем, иначе добавляем
+            const existingIndex = garages.findIndex(g => String(g.garageNumber).toLowerCase() === garageNumber.toLowerCase());
+            const newRecord = {
+                id: existingIndex >= 0 ? garages[existingIndex].id : String(Date.now()),
+                garageNumber,
+                lastName,
+                firstName,
+                middleName,
+                phone,
+                status,
+                debt: status === 'paid' ? 0 : DEFAULT_FEE,
+                lastPaymentDate: status === 'paid' ? todayIso : (existingIndex >= 0 ? garages[existingIndex].lastPaymentDate : ''),
+                nextPaymentDate: existingIndex >= 0 && garages[existingIndex].nextPaymentDate ? garages[existingIndex].nextPaymentDate : defaultNextIso,
+                note: existingIndex >= 0 ? 'Данные обновлены владельцем' : 'Самостоятельная регистрация'
+            };
+
+            if (existingIndex >= 0) {
+                garages[existingIndex] = newRecord;
+            } else {
+                garages.push(newRecord);
+            }
+
+            saveState();
+            renderRegistry();
+            renderMyGarageCard();
+            form.reset();
+
+            if (source === 'modal') {
+                closeRegisterModal();
+            } else {
+                activeLookupGarageId = newRecord.id;
+                switchTab('my-garage');
+            }
+
+            // Отправляем уведомление на телефон председателя
+            const notifTitle = `Новый участник: Гараж №${garageNumber}`;
+            const notifBody = `${fullName}, тел: ${phone} (${status === 'paid' ? 'Оплачено' : 'Не оплачено'})`;
+            triggerPhoneNotification(notifTitle, notifBody);
+        }
+
+        function renderNotifications() {
+            const unreadCount = notifications.filter(n => n.unread).length;
+            const badge = document.getElementById('notif-badge');
+            if (unreadCount > 0) {
+                badge.textContent = unreadCount;
+                badge.classList.remove('hidden');
+            } else {
+                badge.classList.add('hidden');
+            }
+
+            const list = document.getElementById('notif-list');
+            list.innerHTML = '';
+
+            if (notifications.length === 0) {
+                list.innerHTML = '<div class="p-6 text-center text-xs text-slate-400">Уведомлений пока нет</div>';
+                return;
+            }
+
+            notifications.forEach(n => {
+                const item = document.createElement('div');
+                item.className = `p-3.5 text-xs transition ${n.unread ? 'bg-blue-50/60' : 'bg-white'}`;
+                item.innerHTML = `
+                    <div class="flex items-center justify-between gap-2 mb-1">
+                        <span class="font-bold text-slate-900">${escapeHtml(n.title)}</span>
+                        <span class="text-[10px] text-slate-400 shrink-0">${escapeHtml(n.time)}</span>
+                    </div>
+                    <p class="text-slate-600 leading-relaxed">${escapeHtml(n.message)}</p>
+                `;
+                list.appendChild(item);
+            });
+        }
+
+        function toggleNotificationsDropdown(forceState) {
+            const dropdown = document.getElementById('notif-dropdown');
+            if (typeof forceState === 'boolean') {
+                dropdown.classList.toggle('hidden', !forceState);
+            } else {
+                dropdown.classList.toggle('hidden');
+            }
+        }
+
+        function markAllNotificationsRead() {
+            notifications.forEach(n => n.unread = false);
+            saveState();
+            renderNotifications();
+        }
+
+        // Закрытие выпадающего списка уведомлений при клике вне его
+        document.addEventListener('click', (e) => {
+            const dropdown = document.getElementById('notif-dropdown');
+            const bellBtn = document.getElementById('notif-bell-btn');
+            if (!dropdown.classList.contains('hidden') && !dropdown.contains(e.target) && !bellBtn.contains(e.target)) {
+                dropdown.classList.add('hidden');
+            }
+        });
+
+        // ==========================================
+        // 6. ВСТРОЕННЫЙ ИИ-ПОМОЩНИК (GEMINI API)
+        // ==========================================
+        function sendQuickAiPrompt(text) {
+            const input = document.getElementById('ai-chat-input');
+            input.value = text;
+            handleAiChatSubmit(new Event('submit'));
+        }
+
+        function clearAiChat() {
+            const container = document.getElementById('ai-chat-messages');
+            container.innerHTML = `
+                <div class="flex items-start gap-3">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <i class="fa-solid fa-robot text-xs"></i>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3.5 shadow-sm max-w-[85%] text-sm text-slate-700">
+                        История диалога очищена. Напишите, кто оплатил или не оплатил взнос, и я обновлю таблицу!
+                    </div>
+                </div>
+            `;
+        }
+
+        function appendChatMessage(role, text, actionBadge = '') {
+            const container = document.getElementById('ai-chat-messages');
+            const wrapper = document.createElement('div');
+
+            if (role === 'user') {
+                wrapper.className = 'flex items-start justify-end gap-3';
+                wrapper.innerHTML = `
+                    <div class="bg-indigo-600 text-white rounded-2xl rounded-tr-none p-3.5 shadow-sm max-w-[85%] text-sm">
+                        ${escapeHtml(text)}
+                    </div>
+                `;
+            } else {
+                wrapper.className = 'flex items-start gap-3';
+                wrapper.innerHTML = `
+                    <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                        <i class="fa-solid fa-robot text-xs"></i>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none p-3.5 shadow-sm max-w-[85%] text-sm text-slate-700 space-y-2">
+                        ${actionBadge ? `<div class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-bold"><i class="fa-solid fa-check-circle"></i>${escapeHtml(actionBadge)}</div>` : ''}
+                        <div class="whitespace-pre-line leading-relaxed">${escapeHtml(text)}</div>
+                    </div>
+                `;
+            }
+
+            container.appendChild(wrapper);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function appendAiLoading() {
+            const container = document.getElementById('ai-chat-messages');
+            const loader = document.createElement('div');
+            loader.id = 'ai-typing-indicator';
+            loader.className = 'flex items-start gap-3';
+            loader.innerHTML = `
+                <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 mt-0.5">
+                    <i class="fa-solid fa-robot text-xs"></i>
+                </div>
+                <div class="bg-white border border-slate-200 rounded-2xl rounded-tl-none px-4 py-3 shadow-sm text-xs text-slate-500 flex items-center gap-2">
+                    <i class="fa-solid fa-circle-notch fa-spin text-indigo-600"></i>
+                    <span>ИИ-диспетчер анализирует реестр...</span>
+                </div>
+            `;
+            container.appendChild(loader);
+            container.scrollTop = container.scrollHeight;
+        }
+
+        function removeAiLoading() {
+            const loader = document.getElementById('ai-typing-indicator');
+            if (loader) loader.remove();
+        }
+
+        function logAiAction(summary) {
+            const logEl = document.getElementById('ai-action-log');
+            if (logEl.querySelector('p.italic')) {
+                logEl.innerHTML = '';
+            }
+            const time = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+            const item = document.createElement('div');
+            item.className = 'p-2.5 rounded-xl bg-slate-50 border border-slate-200/80 text-slate-700';
+            item.innerHTML = `<span class="text-[10px] font-bold text-indigo-600 block">${time}</span>${escapeHtml(summary)}`;
+            logEl.prepend(item);
+        }
+
+        async function handleAiChatSubmit(event) {
+            event.preventDefault();
+            if (!isAdminAuthenticated) {
+                openAdminLoginModal('ai');
+                return;
+            }
+            const input = document.getElementById('ai-chat-input');
+            const sendBtn = document.getElementById('ai-send-btn');
+            const userText = input.value.trim();
+            if (!userText) return;
+
+            input.value = '';
+            input.disabled = true;
+            sendBtn.disabled = true;
+
+            appendChatMessage('user', userText);
+            appendAiLoading();
+
+            try {
+                const aiResult = await callGeminiGarageAssistant(userText);
+                removeAiLoading();
+
+                let actionSummary = '';
+                if (aiResult.actions && Array.isArray(aiResult.actions) && aiResult.actions.length > 0) {
+                    const summaries = applyAiDatabaseActions(aiResult.actions);
+                    if (summaries.length > 0) {
+                        actionSummary = summaries.join('; ');
+                        logAiAction(actionSummary);
+                    }
+                }
+
+                appendChatMessage('ai', aiResult.reply || 'Готово, данные обработаны.', actionSummary);
+            } catch (error) {
+                removeAiLoading();
+                // Локальный резервный парсер на случай отсутствия сети
+                const fallback = localFallbackAssistant(userText);
+                appendChatMessage('ai', fallback.reply, fallback.actionSummary);
+            } finally {
+                input.disabled = false;
+                sendBtn.disabled = false;
+                input.focus();
+            }
+        }
+
+        // Применение команд ИИ к базе данных гаражей
+        function applyAiDatabaseActions(actions) {
+            if (!isAdminAuthenticated) {
+                return [];
+            }
+            const summaries = [];
+            const todayIso = getTodayIso();
+
+            actions.forEach(act => {
+                if (act.type === 'update_payment') {
+                    // Ищем гараж по номеру или по фамилии
+                    let target = null;
+                    if (act.garageNumber) {
+                        target = garages.find(g => String(g.garageNumber).toLowerCase() === String(act.garageNumber).toLowerCase().replace(/№/g, '').trim());
+                    }
+                    if (!target && act.lastName) {
+                        target = garages.find(g => g.lastName.toLowerCase().includes(act.lastName.toLowerCase().trim()));
+                    }
+
+                    if (target) {
+                        if (act.status === 'paid') {
+                            target.status = 'paid';
+                            target.debt = 0;
+                            target.lastPaymentDate = todayIso;
+                            target.nextPaymentDate = act.nextPaymentDate || getDefaultNextPaymentIso(todayIso, 6);
+                            target.note = act.note || 'Оплачено (через ИИ-диспетчера)';
+                            summaries.push(`Гараж №${target.garageNumber} (${target.lastName}) — статус: ОПЛАЧЕНО`);
+                        } else if (act.status === 'unpaid') {
+                            target.status = 'unpaid';
+                            target.debt = Number(act.debt) > 0 ? Number(act.debt) : DEFAULT_FEE;
+                            if (act.nextPaymentDate) target.nextPaymentDate = act.nextPaymentDate;
+                            target.note = act.note || 'Должник (через ИИ-диспетчера)';
+                            summaries.push(`Гараж №${target.garageNumber} (${target.lastName}) — долг ${target.debt} ₽`);
+                        }
+                    } else if (act.garageNumber) {
+                        // Если гаража нет в базе, создаём запись
+                        const isPaid = act.status === 'paid';
+                        const newEntry = {
+                            id: String(Date.now() + Math.random()),
+                            garageNumber: String(act.garageNumber).replace(/№/g, '').trim(),
+                            lastName: act.lastName || 'Владелец',
+                            firstName: act.firstName || 'Уточняется',
+                            middleName: act.middleName || '',
+                            phone: act.phone || '+7 (900) 000-00-00',
+                            status: isPaid ? 'paid' : 'unpaid',
+                            debt: isPaid ? 0 : (Number(act.debt) || DEFAULT_FEE),
+                            lastPaymentDate: isPaid ? todayIso : '',
+                            nextPaymentDate: act.nextPaymentDate || getDefaultNextPaymentIso(todayIso, 6),
+                            note: act.note || 'Добавлено ИИ-диспетчером'
+                        };
+                        garages.push(newEntry);
+                        summaries.push(`Добавлен гараж №${newEntry.garageNumber} (${isPaid ? 'Оплачено' : 'Не оплачено'})`);
+                    }
+                } else if (act.type === 'add_member') {
+                    const isPaid = act.status === 'paid';
+                    const parsedDebt = act.debt !== undefined && act.debt !== null ? Number(act.debt) : DEFAULT_FEE;
+                    const newEntry = {
+                        id: String(Date.now() + Math.random()),
+                        garageNumber: String(act.garageNumber || 'Б/Н').replace(/№/g, '').trim(),
+                        lastName: act.lastName || 'Не указана',
+                        firstName: act.firstName || 'Не указано',
+                        middleName: act.middleName || '',
+                        phone: act.phone || '+7 (900) 000-00-00',
+                        status: isPaid ? 'paid' : 'unpaid',
+                        debt: isPaid ? 0 : (isNaN(parsedDebt) ? DEFAULT_FEE : Math.max(0, parsedDebt)),
+                        lastPaymentDate: isPaid ? todayIso : '',
+                        nextPaymentDate: act.nextPaymentDate || getDefaultNextPaymentIso(todayIso, 6),
+                        note: act.note || 'Добавлено через ИИ'
+                    };
+                    garages.push(newEntry);
+                    summaries.push(`Добавлен: ${formatFullName(newEntry)} (гараж №${newEntry.garageNumber})`);
+                }
+            });
+
+            if (summaries.length > 0) {
+                saveState();
+                renderRegistry();
+                renderMyGarageCard();
+            }
+            return summaries;
+        }
+
+        // Вызов Gemini API со структурированным JSON-ответом
+        async function callGeminiGarageAssistant(userQuery) {
+            const apiKey = "";
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+            const systemPrompt = `Ты — встроенный ИИ-диспетчер гаражного кооператива «КПСК Полёт-1».
+Твоя задача: помогать председателю и членам кооператива вести учёт оплат, фиксировать неплательщиков, отвечать на вопросы по реестру и составлять уведомления.
+Текущий реестр гаражей (JSON):
+${JSON.stringify(garages)}
+
+Правила:
+1. Если пользователь сообщает, что кто-то оплатил взнос (например: "гараж 14 оплатил", "Иванов сдал деньги") — добавь в массив actions объект с type: "update_payment", garageNumber или lastName, status: "paid", debt: 0.
+2. Если пользователь сообщает, что кто-то НЕ оплатил или имеет долг (например: "гараж 7 не оплатил, долг 4500") — добавь в массив actions объект с type: "update_payment", garageNumber или lastName, status: "unpaid", debt: сумма долга (по умолчанию 4500).
+3. Если пользователь просит добавить нового человека/владельца с гаражом (например: "Добавь владельца Иванов Иван Иванович, телефон +79991234567, гараж 25, оплатил") — извлеки garageNumber, lastName, firstName, middleName (если есть), phone, status ("paid" или "unpaid") и debt (0 если оплатил, иначе указанную сумму или 4500) и добавь объект с type: "add_member".
+4. Если пользователь просто задаёт вопрос (например: "покажи должников", "кто в 11 гараже", "составь СМС должникам") — верни пустой массив actions: [] и дай чёткий, вежливый ответ на русском языке в поле reply.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                systemInstruction: { parts: [{ text: systemPrompt }] },
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            reply: { type: "STRING", description: "Текстовый ответ пользователю на русском языке" },
+                            actions: {
+                                type: "ARRAY",
+                                description: "Список изменений в базе гаражей (может быть пустым)",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        type: { type: "STRING", enum: ["update_payment", "add_member"] },
+                                        garageNumber: { type: "STRING" },
+                                        lastName: { type: "STRING" },
+                                        firstName: { type: "STRING" },
+                                        middleName: { type: "STRING" },
+                                        phone: { type: "STRING" },
+                                        status: { type: "STRING", enum: ["paid", "unpaid"] },
+                                        debt: { type: "NUMBER" },
+                                        note: { type: "STRING" }
+                                    },
+                                    required: ["type", "status"]
+                                }
+                            }
+                        },
+                        required: ["reply", "actions"]
+                    }
+                }
+            };
+
+            let delay = 1000;
+            for (let attempt = 0; attempt < 4; attempt++) {
+                try {
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    const data = await response.json();
+                    const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                    if (!rawText) throw new Error('Empty response');
+                    return JSON.parse(rawText);
+                } catch (err) {
+                    if (attempt === 3) throw err;
+                    await new Promise(res => setTimeout(res, delay));
+                    delay *= 2;
+                }
+            }
+        }
+
+        // Резервная локальная обработка, если API недоступен
+        function localFallbackAssistant(text) {
+            const lower = text.toLowerCase();
+
+            // Команда добавления нового владельца с номером гаража
+            if (lower.includes('добав') && (lower.includes('гараж') || lower.includes('владел') || lower.includes('телефон'))) {
+                const garageMatch = text.match(/гараж\s*№?\s*([0-9]+[а-яa-z]?)/i);
+                const phoneMatch = text.match(/(\+?\d[\d\s\-()]{8,17}\d)/);
+                const isPaid = lower.includes('оплат') && !lower.includes('не оплат');
+                const debtMatch = text.match(/долг\s*(\d{1,6})/i);
+                const debt = isPaid ? 0 : (debtMatch ? Number(debtMatch[1]) : DEFAULT_FEE);
+
+                let lastName = 'Владелец';
+                let firstName = 'Новый';
+                let middleName = '';
+                const fioMatch = text.match(/владельц[а-я]*\s+([А-ЯЁ][а-яё]+)\s+([А-ЯЁ][а-яё]+)(?:\s+([А-ЯЁ][а-яё]+))?/);
+                if (fioMatch) {
+                    lastName = fioMatch[1];
+                    firstName = fioMatch[2];
+                    middleName = fioMatch[3] || '';
+                }
+
+                const garageNumber = garageMatch ? garageMatch[1] : 'Б/Н';
+                const phone = phoneMatch ? phoneMatch[1].trim() : '+7 (900) 000-00-00';
+
+                const summaries = applyAiDatabaseActions([{
+                    type: 'add_member',
+                    garageNumber,
+                    lastName,
+                    firstName,
+                    middleName,
+                    phone,
+                    status: isPaid ? 'paid' : 'unpaid',
+                    debt,
+                    note: 'Добавлено через ИИ-команду'
+                }]);
+
+                return {
+                    reply: `Добавил владельца в реестр: гараж №${garageNumber}, ${[lastName, firstName, middleName].filter(Boolean).join(' ')}, тел. ${phone}, статус: ${isPaid ? 'Оплатил' : 'Неплательщик (' + debt + ' ₽)'}.`,
+                    actionSummary: summaries.join('; ')
+                };
+            }
+
+            const numMatch = text.match(/(\d+[а-яa-z]?)/i);
+            const garageNum = numMatch ? numMatch[1] : null;
+
+            if (garageNum && (lower.includes('не оплат') || lower.includes('долг'))) {
+                const debtMatch = text.match(/(\d{3,6})/);
+                const debt = debtMatch && debtMatch[1] !== garageNum ? Number(debtMatch[1]) : DEFAULT_FEE;
+                const summaries = applyAiDatabaseActions([{ type: 'update_payment', garageNumber: garageNum, status: 'unpaid', debt }]);
+                return {
+                    reply: `Зафиксировал: гараж №${garageNum} отмечен как неплательщик (долг ${debt} ₽).`,
+                    actionSummary: summaries.join('; ')
+                };
+            }
+            if (garageNum && lower.includes('оплат')) {
+                const summaries = applyAiDatabaseActions([{ type: 'update_payment', garageNumber: garageNum, status: 'paid', debt: 0 }]);
+                return {
+                    reply: `Отлично! Оплата по гаражу №${garageNum} принята, статус обновлён в реестре.`,
+                    actionSummary: summaries.join('; ')
+                };
+            }
+            if (lower.includes('должн') || lower.includes('неплательщ')) {
+                const debtors = garages.filter(g => g.status !== 'paid');
+                if (debtors.length === 0) return { reply: 'На данный момент неплательщиков в КПСК «Полёт-1» нет!', actionSummary: '' };
+                const lines = debtors.map(d => `• Гараж №${d.garageNumber}: ${formatFullName(d)} — долг ${formatCurrency(d.debt)} (${d.phone})`);
+                return { reply: `Список неплательщиков (${debtors.length}):\n` + lines.join('\n'), actionSummary: '' };
+            }
+            return {
+                reply: 'Уточните номер гаража или фамилию владельца и статус оплаты (например: «Гараж 14 оплатил» или «Гараж 7 не оплатил»).',
+                actionSummary: ''
+            };
+        }
+
+        // ==========================================
+        // 7. ВСПОМОГАТЕЛЬНЫЕ ФУНКЦИИ И ЗАПУСК
+        // ==========================================
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
+        function renderAll() {
+            renderPublicSummary();
+            renderRegistry();
+            renderMyGarageCard();
+            renderNotifications();
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            loadState();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
