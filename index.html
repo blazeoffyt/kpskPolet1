@@ -127,8 +127,8 @@
             <button onclick="exportRegistryToExcel()" class="px-3.5 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 text-sm font-semibold transition">
               Выгрузить в Excel
             </button>
-            <label id="btn-import-excel" class="hidden cursor-pointer px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition">
-              Загрузить из Excel
+            <label id="btn-import-excel" class="cursor-pointer px-3.5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-sm font-semibold transition">
+              Загрузить сводку из Excel
               <input id="excel-file-input" type="file" accept=".xlsx,.xls,.csv" onchange="handleExcelImport(event)" class="hidden" />
             </label>
             <input id="admin-pin-input" type="password" placeholder="Пароль / PIN (по умолч. 1234)" class="px-3.5 py-2 rounded-xl border border-slate-300 text-sm w-56 focus:outline-none focus:ring-2 focus:ring-sky-500" />
@@ -835,15 +835,15 @@
       showToast('Режим администратора закрыт.', 'info');
     }
 
+    // Обновление интерфейса администратора
     function updateAdminUI() {
-      document.getElementById('btn-import-excel')?.classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('btn-add-garage').classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('btn-lock-admin').classList.toggle('hidden', !isAdminUnlocked);
       document.getElementById('admin-pin-input').classList.toggle('hidden', isAdminUnlocked);
       document.querySelector('button[onclick="unlockAdminRegistry()"]').classList.toggle('hidden', isAdminUnlocked);
       document.getElementById('registry-privacy-note').textContent = isAdminUnlocked
-        ? 'Режим администратора: доступны полные данные владельцев, редактирование реестра и загрузка фото документов.'
-        : 'Для гостей отображаются обезличенные сведения о гаражах и прикреплённых документах. Полные данные владельцев доступны после ввода пароля администратора.';
+        ? 'Режим администратора: доступны полные данные владельцев, редактирование реестра, массовая загрузка таблицы Excel и фото документов.'
+        : 'Для гостей отображаются обезличенные сведения о гаражах и прикреплённых документах. Можно загрузить общую сводку Excel или войти как администратор для полного доступа.';
     }
 
     // Отрисовка реестра гаражей и документов
@@ -1290,14 +1290,26 @@
           'Долг (₽)': 0,
           'Следующая оплата': sampleDate,
           'Название документа': 'Выписка из реестра №101'
+        },
+        {
+          '№ гаража': '102',
+          'Ряд': 'Ряд А',
+          'Площадь (м²)': 22.0,
+          'Реестровый номер': '50:21:0040102:102',
+          'ФИО владельца': 'Волкова Анна Дмитриевна',
+          'Телефон': '+7 (916) 333-44-55',
+          'Оплачено': 'Нет',
+          'Долг (₽)': 2500,
+          'Следующая оплата': sampleDate,
+          'Название документа': 'Свидетельство о членстве №102'
         }
       ];
 
       const ws = XLSX.utils.json_to_sheet(rows);
       const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, 'Гаражи');
-      XLSX.writeFile(wb, 'kpsk_polet1_template.xlsx');
-      showToast('Шаблон Excel скачан (kpsk_polet1_template.xlsx).', 'success');
+      XLSX.utils.book_append_sheet(wb, ws, 'Сводка гаражей');
+      XLSX.writeFile(wb, 'kpsk_polet1_summary_template.xlsx');
+      showToast('Шаблон общей сводки скачан (kpsk_polet1_summary_template.xlsx).', 'success');
     }
 
     // Выгрузка текущего реестра в Excel
@@ -1331,12 +1343,6 @@
     function handleExcelImport(event) {
       const file = event.target.files && event.target.files[0];
       if (!file) return;
-
-      if (!isAdminUnlocked) {
-        showToast('Сначала войдите в режим администратора для импорта Excel.', 'error');
-        event.target.value = '';
-        return;
-      }
 
       if (!window.XLSX) {
         showToast('Библиотека Excel не загрузилась. Проверьте подключение к сети.', 'error');
@@ -1441,7 +1447,7 @@
           renderStats();
           renderMyGarage();
           renderRegistry();
-          showToast(`Загружено и обновлено записей из Excel: ${importedCount}.`, 'success');
+          showToast(`Общая сводка загружена: обновлено/добавлено гаражей — ${importedCount}.`, 'success');
         } catch (err) {
           showToast('Ошибка при чтении файла Excel. Проверьте формат файла.', 'error');
         } finally {
