@@ -58,6 +58,15 @@
 
   <!-- Основной контент -->
   <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <!-- Индикатор облачной синхронизации -->
+    <div id="cloud-sync-banner" class="bg-white rounded-2xl border border-slate-200 px-4 py-2.5 shadow-sm flex flex-wrap items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2">
+        <span id="cloud-sync-dot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+        <span id="cloud-sync-status" class="font-semibold text-slate-700">Подключение к общему облачному реестру...</span>
+      </div>
+      <span id="cloud-sync-updated" class="text-slate-400"></span>
+    </div>
+
     <!-- Сводные показатели -->
     <section id="stats-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4"></section>
 
@@ -252,9 +261,9 @@
         </div>
 
         <div class="p-4 rounded-xl bg-rose-50/60 border border-rose-200 space-y-2">
-          <div class="text-sm font-semibold text-rose-900">Сброс локальных данных</div>
+          <div class="text-sm font-semibold text-rose-900">Сброс данных реестра</div>
           <p class="text-xs text-rose-700">
-            Вернёт исходный список гаражей, документов и пароль администратора (`1234`) в этом браузере.
+            Вернёт исходный список гаражей, документов и пароль администратора (`1234`) для всех пользователей портала.
           </p>
           <button type="button" onclick="resetDemoData()" class="mt-2 px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold transition">
             Сбросить данные к исходным
@@ -456,7 +465,7 @@
         <button onclick="closeDeleteAllModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
       </div>
       <p class="text-sm text-slate-600 mt-3">
-        Это действие очистит весь список гаражей (<span id="delete-all-count" class="font-bold text-slate-900">0</span> шт.) и прикреплённые данные в текущем браузере.
+        Это действие очистит весь список гаражей (<span id="delete-all-count" class="font-bold text-slate-900">0</span> шт.) и прикреплённые данные для всех пользователей сайта.
       </p>
       <div class="mt-5 flex items-center justify-end gap-2">
         <button type="button" onclick="closeDeleteAllModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold">
@@ -469,8 +478,147 @@
     </div>
   </div>
 
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'kpsk-polet1-default';
+    let db = null;
+    let auth = null;
+    let cloudUser = null;
+    let cloudReady = false;
+
+    function updateSyncBanner(state, text, updatedText = '') {
+      const dot = document.getElementById('cloud-sync-dot');
+      const statusEl = document.getElementById('cloud-sync-status');
+      const updatedEl = document.getElementById('cloud-sync-updated');
+      if (!dot || !statusEl) return;
+
+      const dotStyles = {
+        online: 'w-2.5 h-2.5 rounded-full bg-emerald-500',
+        syncing: 'w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse',
+        offline: 'w-2.5 h-2.5 rounded-full bg-slate-400'
+      };
+      dot.className = dotStyles[state] || dotStyles.offline;
+      statusEl.textContent = text;
+      if (updatedEl && updatedText) {
+        updatedEl.textContent = updatedText;
+      }
+    }
+
+    function getSharedRegistryDocRef() {
+      if (!db) return null;
+      return doc(db, 'artifacts', appId, 'public', 'data', 'polet1_registry', 'shared_state');
+    }
+
+    // Сохранение актуального состояния реестра в общее облачное хранилище
+    window.syncSharedStateToCloud = async function (garagesList, currentAdminPin) {
+      if (!cloudReady || !cloudUser || !db) return;
+      const ref = getSharedRegistryDocRef();
+      if (!ref) return;
+
+      try {
+        updateSyncBanner('syncing', 'Сохранение изменений для всех посетителей...');
+        const sanitizedGarages = (Array.isArray(garagesList) ? garagesList : []).map((g) => ({
+          ...g,
+          paymentsHistory: Array.isArray(g.paymentsHistory) ? JSON.stringify(g.paymentsHistory) : '[]'
+        }));
+
+        await setDoc(ref, {
+          garages: sanitizedGarages,
+          adminPin: String(currentAdminPin || '1234'),
+          updatedAt: new Date().toISOString()
+        });
+
+        const timeLabel = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        updateSyncBanner('online', 'Общий реестр синхронизирован — изменения видны всем', `Обновлено в ${timeLabel}`);
+      } catch (err) {
+        updateSyncBanner('offline', 'Ошибка синхронизации с облаком — изменения сохранены локально');
+      }
+    };
+
+    async function initCloudSync() {
+      try {
+        if (typeof __firebase_config === 'undefined' || !__firebase_config) {
+          updateSyncBanner('offline', 'Автономный режим (облачная конфигурация не подключена)');
+          return;
+        }
+
+        const firebaseConfig = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        const app = initializeApp(firebaseConfig);
+        db = getFirestore(app);
+        auth = getAuth(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          const cred = await signInWithCustomToken(auth, __initial_auth_token);
+          cloudUser = cred.user;
+        } else {
+          const cred = await signInAnonymously(auth);
+          cloudUser = cred.user;
+        }
+
+        if (!cloudUser) return;
+        cloudReady = true;
+
+        const ref = getSharedRegistryDocRef();
+        onSnapshot(
+          ref,
+          (snap) => {
+            if (!snap.exists()) {
+              // Первичная публикация начальных данных в общее облако
+              if (typeof window.getCurrentAppSnapshot === 'function') {
+                const initial = window.getCurrentAppSnapshot();
+                window.syncSharedStateToCloud(initial.garages, initial.adminPin);
+              }
+              return;
+            }
+
+            const data = snap.data() || {};
+            const restoredGarages = Array.isArray(data.garages)
+              ? data.garages.map((g) => {
+                  let parsedHistory = [];
+                  if (typeof g.paymentsHistory === 'string') {
+                    try {
+                      const p = JSON.parse(g.paymentsHistory);
+                      if (Array.isArray(p)) parsedHistory = p;
+                    } catch (e) {
+                      parsedHistory = [];
+                    }
+                  } else if (Array.isArray(g.paymentsHistory)) {
+                    parsedHistory = g.paymentsHistory;
+                  }
+                  return { ...g, paymentsHistory: parsedHistory };
+                })
+              : [];
+
+            if (typeof window.applyRemoteRegistryState === 'function') {
+              window.applyRemoteRegistryState(restoredGarages, data.adminPin);
+            }
+
+            const timeLabel = data.updatedAt
+              ? new Date(data.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+              : '';
+            updateSyncBanner(
+              'online',
+              'Общий реестр синхронизирован — изменения администратора видны всем',
+              timeLabel ? `Актуально на ${timeLabel}` : ''
+            );
+          },
+          () => {
+            updateSyncBanner('offline', 'Не удалось получить обновления из облака');
+          }
+        );
+      } catch (err) {
+        updateSyncBanner('offline', 'Автономный режим (не удалось подключить облако)');
+      }
+    }
+
+    initCloudSync();
+  </script>
+
   <script>
-    // Ключи хранения в браузере
+    // Ключи кэша в браузере
     const STORAGE_KEY_GARAGES = 'polet1_garages_v3';
     const STORAGE_KEY_PIN = 'polet1_admin_pin_v1';
 
@@ -584,46 +732,40 @@
       try {
         localStorage.setItem(STORAGE_KEY_GARAGES, JSON.stringify(garages));
       } catch (err) {
-        showToast('Не удалось сохранить данные в браузере (возможно, размер фото слишком велик).', 'error');
+        showToast('Не удалось сохранить данные в кэш браузера (возможно, размер фото слишком велик).', 'error');
+      }
+      if (typeof window.syncSharedStateToCloud === 'function') {
+        window.syncSharedStateToCloud(garages, adminPin);
       }
     }
 
-    // Форматирование валюты и телефона
-    function formatCurrency(amount) {
-      const num = Number(amount) || 0;
-      return new Intl.NumberFormat('ru-RU').format(num) + ' ₽';
-    }
+    // Применение обновлений, полученных из общего облачного реестра
+    window.getCurrentAppSnapshot = function () {
+      return { garages, adminPin };
+    };
 
-    function formatPhoneInput(input) {
-      let digits = input.value.replace(/\D/g, '');
-      if (digits.startsWith('8')) digits = '7' + digits.slice(1);
-      if (!digits.startsWith('7') && digits.length > 0) digits = '7' + digits;
-      digits = digits.slice(0, 11);
-
-      let formatted = '';
-      if (digits.length > 0) formatted = '+7';
-      if (digits.length > 1) formatted += ' (' + digits.slice(1, 4);
-      if (digits.length >= 4) formatted += ') ';
-      if (digits.length > 4) formatted += digits.slice(4, 7);
-      if (digits.length > 7) formatted += '-' + digits.slice(7, 9);
-      if (digits.length > 9) formatted += '-' + digits.slice(9, 11);
-
-      input.value = formatted;
-    }
-
-    function normalizePhone(phone) {
-      return (phone || '').replace(/\D/g, '');
-    }
-
-    // Тост-уведомления
-    function showToast(message, type = 'info') {
-      const container = document.getElementById('toast-container');
-      const el = document.createElement('div');
-      const styles = {
-        success: 'bg-emerald-900 text-white border-emerald-700',
-        error: 'bg-rose-900 text-white border-rose-700',
-        info: 'bg-slate-900 text-white border-slate-700'
-      };
+    window.applyRemoteRegistryState = function (remoteGarages, remoteAdminPin) {
+      if (Array.isArray(remoteGarages)) {
+        garages = remoteGarages;
+        try {
+          localStorage.setItem(STORAGE_KEY_GARAGES, JSON.stringify(garages));
+        } catch (err) {
+          // Игнорируем переполнение локального кэша
+        }
+      }
+      if (typeof remoteAdminPin === 'string' && remoteAdminPin.length >= 4) {
+        adminPin = remoteAdminPin;
+        localStorage.setItem(STORAGE_KEY_PIN, adminPin);
+      }
+      if (selectedMyGarageId && !garages.some((g) => g.id === selectedMyGarageId)) {
+        selectedMyGarageId = garages[0]?.id || null;
+      } else if (!selectedMyGarageId && garages.length > 0) {
+        selectedMyGarageId = garages[0].id;
+      }
+      renderStats();
+      renderMyGarage();
+      renderRegistry();
+    };
       el.className = `px-4 py-3 rounded-xl border shadow-lg text-sm font-medium ${styles[type] || styles.info}`;
       el.textContent = message;
       container.appendChild(el);
@@ -1240,12 +1382,12 @@
       }
       garages = [];
       selectedMyGarageId = null;
-      localStorage.setItem(STORAGE_KEY_GARAGES, JSON.stringify(garages));
+      saveGarages();
       closeDeleteAllModal();
       renderStats();
       renderMyGarage();
       renderRegistry();
-      showToast('Все гаражи удалены из реестра.', 'info');
+      showToast('Все гаражи удалены из общего реестра.', 'info');
     }
 
     // Предпросмотр загружаемого файла документа
@@ -2412,6 +2554,9 @@
 
       adminPin = newPwd;
       localStorage.setItem(STORAGE_KEY_PIN, adminPin);
+      if (typeof window.syncSharedStateToCloud === 'function') {
+        window.syncSharedStateToCloud(garages, adminPin);
+      }
       event.target.reset();
       showToast('Пароль администратора успешно обновлён.', 'success');
     }
@@ -2433,11 +2578,12 @@
       isAdminUnlocked = false;
       garages = getDefaultGarages();
       selectedMyGarageId = garages[0]?.id || null;
+      saveGarages();
       updateAdminUI();
       renderStats();
       renderMyGarage();
       renderRegistry();
-      showToast('Данные и пароль (1234) восстановлены к исходным.', 'success');
+      showToast('Данные и пароль (1234) восстановлены к исходным для всех пользователей.', 'success');
     }
 
     function escapeHtml(str) {
