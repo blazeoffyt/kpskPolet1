@@ -66,8 +66,11 @@
       </div>
       <div class="flex items-center gap-3">
         <span id="cloud-sync-updated" class="text-slate-400"></span>
-        <button type="button" onclick="switchTab('settings')" class="text-sky-600 hover:text-sky-700 font-semibold underline">
-          Настроить облако
+        <button type="button" onclick="refreshFromCloudNow()" class="text-sky-600 hover:text-sky-700 font-semibold underline">
+          Обновить сейчас
+        </button>
+        <button type="button" onclick="switchTab('settings')" class="text-slate-600 hover:text-slate-900 font-semibold underline">
+          Ссылка / Облако
         </button>
       </div>
     </div>
@@ -229,12 +232,31 @@
         </form>
       </div>
 
-      <!-- Настройки уведомлений и базы -->
+      <!-- Настройки уведомлений, синхронизации и базы -->
       <div class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
-        <h2 class="text-lg font-bold text-slate-900">Уведомления и управление данными</h2>
+        <h2 class="text-lg font-bold text-slate-900">Синхронизация и управление данными</h2>
         <p class="text-sm text-slate-500">
-          Проверьте работу уведомлений о сроках следующей оплаты или сбросьте демо-данные реестра в браузере.
+          Синхронизация работает автоматически без регистрации в Google/Firebase, а также через прямую ссылку с актуальным реестром.
         </p>
+
+        <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-200 space-y-3">
+          <div class="flex items-center justify-between flex-wrap gap-2">
+            <span class="text-sm font-semibold text-emerald-950">Общая синхронизация без регистрации</span>
+            <span id="cloud-settings-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">Активно</span>
+          </div>
+          <p class="text-xs text-emerald-900/80">
+            Код кооператива для общего реестра: <span class="font-mono font-bold">kpsk-polet-1</span>. Также можно скопировать прямую ссылку с актуальными данными реестра для отправки другим пользователям.
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <button type="button" onclick="refreshFromCloudNow()" class="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition">
+              Проверить обновления сейчас
+            </button>
+            <button type="button" onclick="copyShareableRegistryLink()" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
+              Скопировать ссылку с реестром
+            </button>
+          </div>
+          <input id="shareable-registry-link-input" type="text" readonly placeholder="Здесь появится прямая ссылка с актуальным реестром" class="w-full px-3 py-2 rounded-xl border border-emerald-200 bg-white text-xs font-mono text-slate-700" />
+        </div>
 
         <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
           <div class="flex items-center justify-between flex-wrap gap-2">
@@ -263,25 +285,6 @@
           <p class="text-xs text-slate-500">
             Показывает системное уведомление на экране о статусе и дате следующей оплаты.
           </p>
-        </div>
-
-        <div class="p-4 rounded-xl bg-sky-50/70 border border-sky-200 space-y-3">
-          <div class="flex items-center justify-between flex-wrap gap-2">
-            <span class="text-sm font-semibold text-sky-950">Общая облачная синхронизация (для GitHub Pages)</span>
-            <span id="cloud-settings-badge" class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700">Не настроено</span>
-          </div>
-          <p class="text-xs text-sky-900/80">
-            На внешнем хостинге (например, GitHub Pages) вставьте JSON-конфигурацию вашего облачного проекта, чтобы все изменения администратора мгновенно видели все посетители.
-          </p>
-          <textarea id="custom-cloud-config-input" rows="4" placeholder='{"apiKey":"...","authDomain":"...","projectId":"...","appId":"..."}' class="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"></textarea>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="saveCustomCloudConfig()" class="px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition">
-              Подключить облако
-            </button>
-            <button type="button" onclick="clearCustomCloudConfig()" class="px-3 py-2 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-semibold transition">
-              Очистить
-            </button>
-          </div>
         </div>
 
         <div class="p-4 rounded-xl bg-rose-50/60 border border-rose-200 space-y-2">
@@ -502,18 +505,15 @@
     </div>
   </div>
 
-  <script type="module">
-    import { initializeApp, getApps, deleteApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
-    import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
-    import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+  <script>
+    // Ключи кэша в браузере и код общей синхронизации без регистрации
+    const STORAGE_KEY_GARAGES = 'polet1_garages_v3';
+    const STORAGE_KEY_PIN = 'polet1_admin_pin_v1';
+    const SHARED_COOP_KEY = 'kpsk-polet-1-shared-registry-v1';
+    const PUBLIC_KV_API = `https://kvdb.io/api/v1/buckets/polet1/keys/${SHARED_COOP_KEY}`;
 
-    const STORAGE_KEY_CLOUD_CFG = 'polet1_custom_firebase_cfg_v1';
-    const appId = typeof __app_id !== 'undefined' ? __app_id : 'kpsk-polet1-default';
-    let db = null;
-    let auth = null;
-    let cloudUser = null;
-    let cloudReady = false;
-    let unsubscribeSnapshot = null;
+    let lastKnownUpdatedAt = '';
+    let isSavingToCloud = false;
 
     function updateSyncBanner(state, text, updatedText = '') {
       const dot = document.getElementById('cloud-sync-dot');
@@ -535,201 +535,152 @@
       if (badgeEl) {
         if (state === 'online') {
           badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800';
-          badgeEl.textContent = 'Подключено';
+          badgeEl.textContent = 'Синхронизировано';
         } else if (state === 'syncing') {
           badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
-          badgeEl.textContent = 'Подключение...';
+          badgeEl.textContent = 'Синхронизация...';
         } else {
-          badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-200 text-slate-700';
-          badgeEl.textContent = 'Не подключено';
+          badgeEl.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800';
+          badgeEl.textContent = 'Локально + ссылка';
         }
       }
     }
 
-    function getResolvedCloudConfig() {
-      if (typeof __firebase_config !== 'undefined' && __firebase_config) {
-        return typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
-      }
-      const savedRaw = localStorage.getItem(STORAGE_KEY_CLOUD_CFG);
-      if (savedRaw) {
-        return JSON.parse(savedRaw);
-      }
-      return null;
-    }
-
-    function getSharedRegistryDocRef() {
-      if (!db) return null;
-      return doc(db, 'artifacts', appId, 'public', 'data', 'polet1_registry', 'shared_state');
-    }
-
-    // Сохранение актуального состояния реестра в общее облачное хранилище
-    window.syncSharedStateToCloud = async function (garagesList, currentAdminPin) {
-      if (!cloudReady || !cloudUser || !db) return;
-      const ref = getSharedRegistryDocRef();
-      if (!ref) return;
-
-      try {
-        updateSyncBanner('syncing', 'Сохранение изменений для всех посетителей...');
-        const sanitizedGarages = (Array.isArray(garagesList) ? garagesList : []).map((g) => ({
+    // Компактная сериализация реестра (без тяжёлых data:image/svg+xml для сохранения размера URL/JSON)
+    function buildCompactPayload(garagesList, currentAdminPin, updatedAtIso) {
+      const compactGarages = (Array.isArray(garagesList) ? garagesList : []).map((g) => {
+        const safeDocImg =
+          typeof g.docImage === 'string' && g.docImage.startsWith('data:image/svg+xml')
+            ? ''
+            : g.docImage || '';
+        return {
           ...g,
-          paymentsHistory: Array.isArray(g.paymentsHistory) ? JSON.stringify(g.paymentsHistory) : '[]'
-        }));
+          docImage: safeDocImg
+        };
+      });
 
-        await setDoc(ref, {
-          garages: sanitizedGarages,
-          adminPin: String(currentAdminPin || '1234'),
-          updatedAt: new Date().toISOString()
-        });
+      return {
+        garages: compactGarages,
+        adminPin: String(currentAdminPin || '1234'),
+        updatedAt: updatedAtIso || new Date().toISOString()
+      };
+    }
 
-        const timeLabel = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-        updateSyncBanner('online', 'Общий реестр синхронизирован — изменения видны всем', `Обновлено в ${timeLabel}`);
+    // Кодирование/декодирование состояния в URL (#state=...) для 100% надёжного обмена без внешних серверов
+    function encodeStateToHash(payload) {
+      try {
+        const jsonStr = JSON.stringify(payload);
+        const bytes = new TextEncoder().encode(jsonStr);
+        let bin = '';
+        for (let i = 0; i < bytes.length; i++) {
+          bin += String.fromCharCode(bytes[i]);
+        }
+        return 'state=' + encodeURIComponent(btoa(bin));
       } catch (err) {
-        updateSyncBanner('offline', 'Ошибка синхронизации с облаком — проверьте права доступа и конфигурацию');
+        return '';
       }
-    };
+    }
 
-    window.saveCustomCloudConfig = async function () {
-      const textarea = document.getElementById('custom-cloud-config-input');
-      const raw = (textarea?.value || '').trim();
-      if (!raw) {
-        showToast('Вставьте JSON-конфигурацию облачного проекта.', 'error');
+    function decodeStateFromHash() {
+      try {
+        const rawHash = (window.location.hash || '').replace(/^#/, '');
+        if (!rawHash) return null;
+        const params = new URLSearchParams(rawHash);
+        const encoded = params.get('state');
+        if (!encoded) return null;
+        const bin = atob(decodeURIComponent(encoded));
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) {
+          bytes[i] = bin.charCodeAt(i);
+        }
+        const jsonStr = new TextDecoder().decode(bytes);
+        return JSON.parse(jsonStr);
+      } catch (err) {
+        return null;
+      }
+    }
+
+    function updateShareableLinkField() {
+      const input = document.getElementById('shareable-registry-link-input');
+      if (!input) return;
+      const payload = buildCompactPayload(garages, adminPin, lastKnownUpdatedAt || new Date().toISOString());
+      const hashStr = encodeStateToHash(payload);
+      if (!hashStr) return;
+      const baseUrl = window.location.href.split('#')[0];
+      input.value = `${baseUrl}#${hashStr}`;
+    }
+
+    function copyShareableRegistryLink() {
+      updateShareableLinkField();
+      const input = document.getElementById('shareable-registry-link-input');
+      if (!input || !input.value) {
+        showToast('Не удалось сформировать ссылку.', 'error');
         return;
       }
+      input.select();
+      input.setSelectionRange(0, input.value.length);
       try {
-        // Поддерживаем вставку как чистого JSON, так и фрагмента `const firebaseConfig = {...};`
-        const cleaned = raw
-          .replace(/^[^{]*/, '')
-          .replace(/;?\s*$/, '')
-          .replace(/([{,]\s*)([a-zA-Z0-9_]+)\s*:/g, '$1"$2":');
-        const parsed = JSON.parse(cleaned);
-        if (!parsed || !parsed.apiKey || !parsed.projectId) {
-          showToast('В конфигурации должны быть указаны apiKey и projectId.', 'error');
-          return;
-        }
-        localStorage.setItem(STORAGE_KEY_CLOUD_CFG, JSON.stringify(parsed));
-        if (textarea) textarea.value = JSON.stringify(parsed, null, 2);
-        await initCloudSync();
-        showToast('Облачная конфигурация сохранена. Выполняется подключение...', 'success');
+        document.execCommand('copy');
+        showToast('Прямая ссылка с актуальным реестром скопирована.', 'success');
       } catch (err) {
-        showToast('Не удалось распознать JSON-конфигурацию. Проверьте формат.', 'error');
-      }
-    };
-
-    window.clearCustomCloudConfig = async function () {
-      localStorage.removeItem(STORAGE_KEY_CLOUD_CFG);
-      const textarea = document.getElementById('custom-cloud-config-input');
-      if (textarea) textarea.value = '';
-      if (unsubscribeSnapshot) {
-        unsubscribeSnapshot();
-        unsubscribeSnapshot = null;
-      }
-      cloudReady = false;
-      cloudUser = null;
-      db = null;
-      auth = null;
-      updateSyncBanner('offline', 'Автономный режим — конфигурация облака очищена');
-      showToast('Облачная конфигурация удалена из браузера.', 'info');
-    };
-
-    async function initCloudSync() {
-      try {
-        const savedRaw = localStorage.getItem(STORAGE_KEY_CLOUD_CFG);
-        const textarea = document.getElementById('custom-cloud-config-input');
-        if (savedRaw && textarea && !textarea.value) {
-          textarea.value = savedRaw;
-        }
-
-        const firebaseConfig = getResolvedCloudConfig();
-        if (!firebaseConfig) {
-          updateSyncBanner('offline', 'Автономный режим — для GitHub Pages укажите конфигурацию облака в разделе «Настройки и пароль»');
-          return;
-        }
-
-        updateSyncBanner('syncing', 'Подключение к общему облачному реестру...');
-        if (unsubscribeSnapshot) {
-          unsubscribeSnapshot();
-          unsubscribeSnapshot = null;
-        }
-
-        const existingApps = getApps();
-        for (const existing of existingApps) {
-          await deleteApp(existing);
-        }
-
-        const app = initializeApp(firebaseConfig);
-        db = getFirestore(app);
-        auth = getAuth(app);
-
-        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-          const cred = await signInWithCustomToken(auth, __initial_auth_token);
-          cloudUser = cred.user;
-        } else {
-          const cred = await signInAnonymously(auth);
-          cloudUser = cred.user;
-        }
-
-        if (!cloudUser) return;
-        cloudReady = true;
-
-        const ref = getSharedRegistryDocRef();
-        unsubscribeSnapshot = onSnapshot(
-          ref,
-          (snap) => {
-            if (!snap.exists()) {
-              if (typeof window.getCurrentAppSnapshot === 'function') {
-                const initial = window.getCurrentAppSnapshot();
-                window.syncSharedStateToCloud(initial.garages, initial.adminPin);
-              }
-              return;
-            }
-
-            const data = snap.data() || {};
-            const restoredGarages = Array.isArray(data.garages)
-              ? data.garages.map((g) => {
-                  let parsedHistory = [];
-                  if (typeof g.paymentsHistory === 'string') {
-                    try {
-                      const p = JSON.parse(g.paymentsHistory);
-                      if (Array.isArray(p)) parsedHistory = p;
-                    } catch (e) {
-                      parsedHistory = [];
-                    }
-                  } else if (Array.isArray(g.paymentsHistory)) {
-                    parsedHistory = g.paymentsHistory;
-                  }
-                  return { ...g, paymentsHistory: parsedHistory };
-                })
-              : [];
-
-            if (typeof window.applyRemoteRegistryState === 'function') {
-              window.applyRemoteRegistryState(restoredGarages, data.adminPin);
-            }
-
-            const timeLabel = data.updatedAt
-              ? new Date(data.updatedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
-              : '';
-            updateSyncBanner(
-              'online',
-              'Общий реестр синхронизирован — изменения администратора видны всем',
-              timeLabel ? `Актуально на ${timeLabel}` : ''
-            );
-          },
-          () => {
-            updateSyncBanner('offline', 'Не удалось получить обновления из облака (проверьте правила доступа и анонимный вход)');
-          }
-        );
-      } catch (err) {
-        updateSyncBanner('offline', 'Автономный режим — проверьте конфигурацию облака в разделе «Настройки и пароль»');
+        showToast('Ссылка готова в поле ниже — скопируйте её вручную.', 'info');
       }
     }
 
-    initCloudSync();
-  </script>
+    // Сохранение изменений администратора в общее хранилище без регистрации
+    async function syncSharedStateToCloud(garagesList, currentAdminPin) {
+      const nowIso = new Date().toISOString();
+      lastKnownUpdatedAt = nowIso;
+      const payload = buildCompactPayload(garagesList, currentAdminPin, nowIso);
+      updateShareableLinkField();
 
-  <script>
-    // Ключи кэша в браузере
-    const STORAGE_KEY_GARAGES = 'polet1_garages_v3';
-    const STORAGE_KEY_PIN = 'polet1_admin_pin_v1';
+      isSavingToCloud = true;
+      updateSyncBanner('syncing', 'Сохранение изменений для всех посетителей...');
+      try {
+        const resp = await fetch(PUBLIC_KV_API, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        const timeLabel = new Date(nowIso).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+        updateSyncBanner('online', 'Общий реестр синхронизирован — изменения видны всем', `Обновлено в ${timeLabel}`);
+      } catch (err) {
+        updateSyncBanner('offline', 'Изменения сохранены локально и в ссылке — внешний сервер недоступен');
+      } finally {
+        isSavingToCloud = false;
+      }
+    }
+
+    // Загрузка актуального состояния из общего хранилища или ссылки
+    async function refreshFromCloudNow() {
+      if (isSavingToCloud) return;
+      try {
+        const resp = await fetch(`${PUBLIC_KV_API}?t=${Date.now()}`, { cache: 'no-store' });
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data && Array.isArray(data.garages)) {
+            const incomingTime = String(data.updatedAt || '');
+            if (!lastKnownUpdatedAt || (incomingTime && incomingTime !== lastKnownUpdatedAt)) {
+              lastKnownUpdatedAt = incomingTime || new Date().toISOString();
+              applyRemoteRegistryState(data.garages, data.adminPin);
+              updateShareableLinkField();
+            }
+            const timeLabel = new Date(lastKnownUpdatedAt || Date.now()).toLocaleTimeString('ru-RU', {
+              hour: '2-digit',
+              minute: '2-digit'
+            });
+            updateSyncBanner('online', 'Общий реестр синхронизирован — изменения администратора видны всем', `Проверено в ${timeLabel}`);
+            return;
+          }
+        }
+      } catch (err) {
+        // Если внешний сервис недоступен, оставляем локальные данные и данные из ссылки
+      }
+      updateSyncBanner('offline', 'Автономный режим — данные сохранены в браузере и доступны по ссылке');
+    }
 
     // Временные буферы изображений для модальных окон
     let pendingRegDocImage = '';
@@ -827,6 +778,22 @@
     let selectedMyGarageId = garages[0]?.id || null;
 
     function loadGarages() {
+      const hashPayload = decodeStateFromHash();
+      if (hashPayload && Array.isArray(hashPayload.garages)) {
+        try {
+          localStorage.setItem(STORAGE_KEY_GARAGES, JSON.stringify(hashPayload.garages));
+          if (typeof hashPayload.adminPin === 'string' && hashPayload.adminPin.length >= 4) {
+            localStorage.setItem(STORAGE_KEY_PIN, hashPayload.adminPin);
+          }
+          if (hashPayload.updatedAt) {
+            lastKnownUpdatedAt = String(hashPayload.updatedAt);
+          }
+        } catch (err) {
+          // Игнорируем ошибку сохранения в кэш
+        }
+        return hashPayload.garages;
+      }
+
       try {
         const raw = localStorage.getItem(STORAGE_KEY_GARAGES);
         if (!raw) return getDefaultGarages();
@@ -843,17 +810,10 @@
       } catch (err) {
         showToast('Не удалось сохранить данные в кэш браузера (возможно, размер фото слишком велик).', 'error');
       }
-      if (typeof window.syncSharedStateToCloud === 'function') {
-        window.syncSharedStateToCloud(garages, adminPin);
-      }
+      syncSharedStateToCloud(garages, adminPin);
     }
 
-    // Применение обновлений, полученных из общего облачного реестра
-    window.getCurrentAppSnapshot = function () {
-      return { garages, adminPin };
-    };
-
-    window.applyRemoteRegistryState = function (remoteGarages, remoteAdminPin) {
+    function applyRemoteRegistryState(remoteGarages, remoteAdminPin) {
       if (Array.isArray(remoteGarages)) {
         garages = remoteGarages;
         try {
@@ -874,7 +834,7 @@
       renderStats();
       renderMyGarage();
       renderRegistry();
-    };
+    }
 
     // Всплывающие уведомления (без alert)
     function showToast(message, type = 'info') {
@@ -953,6 +913,7 @@
 
       if (tabName === 'registry') renderRegistry();
       if (tabName === 'my-garage') renderMyGarage();
+      if (tabName === 'settings') updateShareableLinkField();
     }
 
     // Расчёт общей суммы взносов/начислений и задолженностей по реестру
@@ -1285,6 +1246,7 @@
 
       if (!filtered.length) {
         list.innerHTML = '<div class="col-span-full bg-white rounded-2xl border border-slate-200 p-6 text-center text-sm text-slate-500">По выбранным условиям записи в реестре не найдены.</div>';
+        renderPaymentBreakdownLists();
         return;
       }
 
@@ -1865,156 +1827,6 @@
       };
     }
 
-    // Вызов Gemini API с экспоненциальной задержкой для распознавания сложных строк таблицы
-    async function callGeminiWithBackoff(payload, maxRetries = 4) {
-      const apiKey = '';
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-      let delayMs = 1000;
-
-      for (let attempt = 0; attempt <= maxRetries; attempt++) {
-        try {
-          const response = await fetch(apiUrl, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(payload)
-          });
-
-          if (response.status === 429 || response.status >= 500) {
-            if (attempt < maxRetries) {
-              await new Promise((resolve) => setTimeout(resolve, delayMs));
-              delayMs *= 2;
-              continue;
-            }
-          }
-
-          if (!response.ok) {
-            throw new Error(`HTTP ${response.status}`);
-          }
-
-          return await response.json();
-        } catch (err) {
-          if (attempt < maxRetries) {
-            await new Promise((resolve) => setTimeout(resolve, delayMs));
-            delayMs *= 2;
-            continue;
-          }
-          throw err;
-        }
-      }
-    }
-
-    // Распознавание сложных/нестандартных строк таблицы через ИИ в структурированный список гаражей
-    async function recognizeRowsWithAI(candidateRows, titles) {
-      if (!Array.isArray(candidateRows) || !candidateRows.length) return [];
-
-      // Ограничиваем объём пакета, чтобы уложиться в контекст и избежать обрезки JSON
-      const slicedRows = candidateRows.slice(0, 120).map((item) => ({
-        rowIndex: item.rowIndex,
-        cells: (item.cells || [])
-          .map((val, idx) => {
-            const v = String(val ?? '').trim();
-            if (!v) return null;
-            const colName = titles?.[idx] || `Колонка ${idx + 1}`;
-            return `${colName}: ${v}`;
-          })
-          .filter(Boolean)
-          .join(' | ')
-      }));
-
-      const prompt = [
-        'Разбери строки сводной таблицы кооператива гаражей КПСК «Полёт-1» (включая формат «БАЗА» и .ods).',
-        'Верни только реально существующие строки с гаражами/боксами (пропусти пустые строки, шапки таблиц и строки «ИТОГО/ВСЕГО»).',
-        'Для каждого гаража извлеки: number (номер бокса/гаража), ownerName (ФИО владельца или «ИНВАЛИД»/приписки если есть), phone (телефон), row (ряд/сектор или «БАЗА»), infoNote (примечания/информация), debt (непогашенный долг в рублях числом, если не оплачено и нет льготы; если всё оплачено или льгота — 0), nextPaymentDate (дата в формате YYYY-MM-DD или пустая строка), payments (массив записей начислений/оплат с полями period, summary, date).',
-        'Данные строк:',
-        JSON.stringify(slicedRows)
-      ].join('\n');
-
-      const payload = {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        systemInstruction: {
-          parts: [
-            {
-              text: 'Ты — точный бухгалтер-аналитик реестра гаражей КПСК «Полёт-1». Извлекай данные строго по фактам из строк таблицы без выдумок.'
-            }
-          ]
-        },
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                number: { type: 'STRING' },
-                ownerName: { type: 'STRING' },
-                phone: { type: 'STRING' },
-                row: { type: 'STRING' },
-                infoNote: { type: 'STRING' },
-                debt: { type: 'NUMBER' },
-                nextPaymentDate: { type: 'STRING' },
-                payments: {
-                  type: 'ARRAY',
-                  items: {
-                    type: 'OBJECT',
-                    properties: {
-                      period: { type: 'STRING' },
-                      summary: { type: 'STRING' },
-                      date: { type: 'STRING' }
-                    },
-                    propertyOrdering: ['period', 'summary', 'date']
-                  }
-                }
-              },
-              propertyOrdering: ['number', 'ownerName', 'phone', 'row', 'infoNote', 'debt', 'nextPaymentDate', 'payments']
-            }
-          }
-        }
-      };
-
-      const result = await callGeminiWithBackoff(payload);
-      const rawJson = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!rawJson) return [];
-
-      const parsed = JSON.parse(rawJson);
-      if (!Array.isArray(parsed)) return [];
-
-      return parsed
-        .map((item, idx) => {
-          const number = String(item?.number ?? '').trim();
-          if (!number) return null;
-          const debt = Math.max(0, Number(item?.debt) || 0);
-          const normDate = normalizeDateValue(item?.nextPaymentDate || '');
-          const paymentsHistory = Array.isArray(item?.payments)
-            ? item.payments
-                .filter((p) => p && (p.period || p.summary || p.date))
-                .map((p) => ({
-                  period: String(p.period || 'Начисление').trim(),
-                  summary: String(p.summary || '').trim(),
-                  date: normalizeDateValue(p.date || '')
-                }))
-            : [];
-
-          return {
-            id: `g-ai-${Date.now()}-${idx}-${number}`,
-            number,
-            row: String(item?.row || 'БАЗА').trim(),
-            area: null,
-            registryCode: '',
-            infoNote: String(item?.infoNote || '').trim(),
-            ownerName: String(item?.ownerName || `Владелец бокса №${number}`).trim(),
-            phone: String(item?.phone || '').trim(),
-            paid: debt === 0,
-            debt,
-            lastPaymentDate: normDate,
-            nextPaymentDate: normDate || new Date().toISOString().split('T')[0],
-            docTitle: '',
-            docImage: '',
-            paymentsHistory
-          };
-        })
-        .filter(Boolean);
-    }
-
     // Преобразование строки таблицы «БАЗА» (колонки: A=№п/п, B=ФИО, C=№ бокса, D=№ телефона, M=ИНФОРМАЦИЯ, далее взносы)
     function parseBaseMatrixRow(rowArr, headerMeta, rowIndex) {
       if (!Array.isArray(rowArr)) return null;
@@ -2118,7 +1930,7 @@
         return;
       }
 
-      const totalCols = 43; // A .. AQ
+      const totalCols = 43;
       const makeRow = () => Array.from({ length: totalCols }, () => '');
 
       const row0 = makeRow();
@@ -2174,31 +1986,7 @@
       sample1[40] = '3000\n24.07.23';
       sample1[41] = '3000\n24.07.23';
 
-      const sample2 = makeRow();
-      sample2[0] = 2;
-      sample2[1] = 'Сидоров Валерий Алексеевич ИНВАЛИД';
-      sample2[2] = '271';
-      sample2[3] = '8(925)904-03-02';
-      sample2[12] = '8(925)904-03-02\nСергей сын льгота';
-      sample2[25] = 'ИНВАЛИД';
-      sample2[26] = 'ИНВАЛИД';
-      sample2[27] = 'ИНВАЛИД';
-      sample2[28] = '1800\n30.03.22';
-      sample2[29] = 'ИНВАЛИД';
-      sample2[30] = 'ИНВАЛИД';
-      sample2[31] = '2000\n15.11.21';
-      sample2[32] = '2000\n15.11.21';
-      sample2[33] = '3000\n15.11.21\n2852';
-      sample2[34] = '3000\n15.11.21';
-      sample2[35] = '1200\n01.10.20';
-      sample2[36] = '3000\n08.08.22';
-      sample2[37] = '3000\n08.08.22';
-      sample2[38] = '3000\n10.01.23';
-      sample2[39] = '3000\n10.01.23';
-      sample2[40] = '3000\n18.09.23';
-      sample2[41] = '3000\n18.09.23';
-
-      const ws = XLSX.utils.aoa_to_sheet([row0, row1, sample1, sample2]);
+      const ws = XLSX.utils.aoa_to_sheet([row0, row1, sample1]);
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, ws, 'БАЗА');
       XLSX.writeFile(wb, 'kpsk_polet1_shablon_BAZA.ods', { bookType: 'ods' });
@@ -2232,167 +2020,6 @@
       showToast('Реестр выгружен в файл Excel.', 'success');
     }
 
-    // Резервный разбор OpenDocument (.ods) напрямую через content.xml (ZIP) на случай сложной структуры OpenOffice Calc
-    async function extractMatrixFromOdsZip(arrayBuffer) {
-      if (typeof DecompressionStream === 'undefined') return null;
-
-      const bytes = new Uint8Array(arrayBuffer);
-      const view = new DataView(arrayBuffer);
-
-      function findEndOfCentralDirectory(buf) {
-        for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
-          if (
-            buf[i] === 0x50 &&
-            buf[i + 1] === 0x4b &&
-            buf[i + 2] === 0x05 &&
-            buf[i + 3] === 0x06
-          ) {
-            return i;
-          }
-        }
-        return -1;
-      }
-
-      async function inflateRawDeflate(deflatedBytes) {
-        const ds = new DecompressionStream('deflate-raw');
-        const writer = ds.writable.getWriter();
-        writer.write(deflatedBytes);
-        writer.close();
-        const outBuf = await new Response(ds.readable).arrayBuffer();
-        return new TextDecoder('utf-8').decode(outBuf);
-      }
-
-      const eocdPos = findEndOfCentralDirectory(bytes);
-      if (eocdPos === -1) return null;
-
-      const cdEntries = view.getUint16(eocdPos + 10, true);
-      let cdOffset = view.getUint32(eocdPos + 16, true);
-      let contentXmlText = '';
-
-      for (let i = 0; i < cdEntries; i++) {
-        if (
-          bytes[cdOffset] !== 0x50 ||
-          bytes[cdOffset + 1] !== 0x4b ||
-          bytes[cdOffset + 2] !== 0x01 ||
-          bytes[cdOffset + 3] !== 0x02
-        ) {
-          break;
-        }
-        const method = view.getUint16(cdOffset + 10, true);
-        const compSize = view.getUint32(cdOffset + 20, true);
-        const nameLen = view.getUint16(cdOffset + 28, true);
-        const extraLen = view.getUint16(cdOffset + 30, true);
-        const commentLen = view.getUint16(cdOffset + 32, true);
-        const localHeaderOffset = view.getUint32(cdOffset + 42, true);
-
-        const fileName = new TextDecoder('utf-8').decode(
-          bytes.slice(cdOffset + 46, cdOffset + 46 + nameLen)
-        );
-
-        if (fileName === 'content.xml') {
-          const localNameLen = view.getUint16(localHeaderOffset + 26, true);
-          const localExtraLen = view.getUint16(localHeaderOffset + 28, true);
-          const dataStart = localHeaderOffset + 30 + localNameLen + localExtraLen;
-          const rawSlice = bytes.slice(dataStart, dataStart + compSize);
-
-          if (method === 0) {
-            contentXmlText = new TextDecoder('utf-8').decode(rawSlice);
-          } else if (method === 8) {
-            contentXmlText = await inflateRawDeflate(rawSlice);
-          }
-          break;
-        }
-
-        cdOffset += 46 + nameLen + extraLen + commentLen;
-      }
-
-      if (!contentXmlText) return null;
-
-      const parser = new DOMParser();
-      const xmlDoc = parser.parseFromString(contentXmlText, 'application/xml');
-      const tables = Array.from(xmlDoc.getElementsByTagNameNS('*', 'table'));
-      if (!tables.length) return null;
-
-      const targetTable =
-        tables.find((t) => {
-          const tName = (t.getAttribute('table:name') || '').trim().toLowerCase();
-          return tName === 'база';
-        }) || tables[0];
-
-      const sheetName = (targetTable.getAttribute('table:name') || 'БАЗА').trim();
-      const rows = [];
-      const childNodes = Array.from(targetTable.childNodes);
-
-      for (const node of childNodes) {
-        if (node.nodeType !== 1) continue;
-        const localName = node.localName;
-        if (localName !== 'table-row') continue;
-
-        const repeatRows = Math.min(
-          5000,
-          Math.max(1, parseInt(node.getAttribute('table:number-rows-repeated') || '1', 10) || 1)
-        );
-
-        const rowCells = [];
-        for (const cNode of Array.from(node.childNodes)) {
-          if (cNode.nodeType !== 1) continue;
-          if (cNode.localName !== 'table-cell' && cNode.localName !== 'covered-table-cell') {
-            continue;
-          }
-
-          const repeatCols = Math.min(
-            256,
-            Math.max(1, parseInt(cNode.getAttribute('table:number-columns-repeated') || '1', 10) || 1)
-          );
-
-          const paragraphs = Array.from(cNode.getElementsByTagNameNS('*', 'p'));
-          let cellText = '';
-          if (paragraphs.length) {
-            cellText = paragraphs
-              .map((p) => {
-                let line = '';
-                for (const w of Array.from(p.childNodes)) {
-                  if (w.nodeType === 3) {
-                    line += w.nodeValue || '';
-                  } else if (w.nodeType === 1) {
-                    if (w.localName === 's') {
-                      const spCount = parseInt(w.getAttribute('table:c') || '1', 10) || 1;
-                      line += ' '.repeat(Math.min(20, spCount));
-                    } else if (w.localName === 'tab') {
-                      line += '\t';
-                    } else if (w.localName === 'line-break') {
-                      line += '\n';
-                    } else {
-                      line += w.textContent || '';
-                    }
-                  }
-                }
-                return line.trim();
-              })
-              .filter((l) => l !== '')
-              .join('\n');
-          } else {
-            cellText = (cNode.textContent || '').trim();
-          }
-
-          for (let rc = 0; rc < repeatCols; rc++) {
-            rowCells.push(cellText);
-          }
-        }
-
-        // Обрезаем хвостовые пустые ячейки, чтобы не раздувать память
-        while (rowCells.length > 0 && rowCells[rowCells.length - 1] === '') {
-          rowCells.pop();
-        }
-
-        for (let rr = 0; rr < repeatRows; rr++) {
-          rows.push([...rowCells]);
-        }
-      }
-
-      return { sheetName, matrixRows: rows };
-    }
-
     // Загрузка и обновление данных реестра из файла Excel / ODS / CSV
     function handleExcelImport(event) {
       const file = event.target.files && event.target.files[0];
@@ -2405,7 +2032,7 @@
       }
 
       const reader = new FileReader();
-      reader.onload = async function (e) {
+      reader.onload = function (e) {
         try {
           const data = new Uint8Array(e.target.result);
           const workbook = XLSX.read(data, { type: 'array' });
@@ -2424,117 +2051,34 @@
           });
 
           let importedCount = 0;
-          let aiRecognizedCount = 0;
-          let sheetTitles = [];
 
           if (isBaseSheetLayout && matrixRows.length > 1) {
             const titles = [];
             const maxCols = matrixRows.reduce((m, r) => Math.max(m, Array.isArray(r) ? r.length : 0), 0);
-
-            // Определяем индексы ключевых колонок и строку начала данных
-            let boxColIdx = 2;
-            let fioColIdx = 1;
-            let phoneColIdx = 3;
-            let infoColIdx = 12;
-            let headerEndRow = 1;
-
-            for (let rIdx = 0; rIdx < Math.min(matrixRows.length, 8); rIdx++) {
-              const row = matrixRows[rIdx] || [];
-              let foundHeaderInRow = false;
-              for (let cIdx = 0; cIdx < row.length; cIdx++) {
-                const cellLower = String(row[cIdx] ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
-                if (!cellLower) continue;
-                if (cellLower.includes('№ бокса') || cellLower === 'бокс' || cellLower.includes('№ гаража')) {
-                  boxColIdx = cIdx;
-                  foundHeaderInRow = true;
-                } else if (cellLower.includes('фамилия')) {
-                  fioColIdx = cIdx;
-                  foundHeaderInRow = true;
-                } else if (cellLower.includes('телефон')) {
-                  phoneColIdx = cIdx;
-                  foundHeaderInRow = true;
-                } else if (cellLower.includes('информация')) {
-                  infoColIdx = cIdx;
-                  foundHeaderInRow = true;
-                } else if (cellLower.includes('налог на землю') || cellLower.includes('членские взносы')) {
-                  foundHeaderInRow = true;
-                }
-              }
-              if (foundHeaderInRow) {
-                headerEndRow = Math.max(headerEndRow, rIdx);
-              }
-            }
-
-            // Если ниже строки заголовков идёт строка единиц/сумм/кварталов (например, "2016 г 1850 р." или "I кв."), захватываем и её
-            const maybeSubHeaderRow = matrixRows[headerEndRow + 1] || [];
-            const hasSubHeader = maybeSubHeaderRow.some((cell) => {
-              const s = String(cell ?? '').toLowerCase();
-              return (
-                s.includes('кв.') ||
-                /\b20\d{2}\s*г\b/.test(s) ||
-                /\b1850\b|\b600\b|\b1900\b|\b1800\b|\b265\b|\b507\b/.test(s)
-              );
-            });
-            const dataStartRow = hasSubHeader ? headerEndRow + 2 : headerEndRow + 1;
-
             let currentSection = '';
             for (let c = 0; c < maxCols; c++) {
               const secTitle = String(matrixRows[0]?.[c] ?? '').replace(/\s+/g, ' ').trim();
               if (secTitle) currentSection = secTitle;
-              const subParts = [];
-              for (let r = 1; r < dataStartRow; r++) {
-                const part = String(matrixRows[r]?.[c] ?? '').replace(/\s+/g, ' ').trim();
-                if (part) subParts.push(part);
-              }
-              titles[c] = [currentSection, ...subParts].filter(Boolean).join(' — ');
+              const subTitle = String(matrixRows[1]?.[c] ?? '').replace(/\s+/g, ' ').trim();
+              titles[c] = [currentSection, subTitle].filter(Boolean).join(' — ');
             }
-            sheetTitles = titles;
 
-            const chargeStartCol = Math.max(25, boxColIdx + 1);
             const headerMeta = {
               titles,
-              boxColIdx,
-              fioColIdx,
-              phoneColIdx,
-              infoColIdx,
-              chargeStartCol
+              boxColIdx: 2,
+              fioColIdx: 1,
+              phoneColIdx: 3,
+              infoColIdx: 12,
+              chargeStartCol: 25
             };
 
-            // Собираем все записи из сводки в массив, а нераспознанные непустые строки отправляем ИИ
             const importedMap = new Map();
-            const fallbackRowsForAI = [];
-
             matrixRows.forEach((rowArr, idx) => {
-              if (idx < dataStartRow || !Array.isArray(rowArr)) return;
-              const hasAnyText = rowArr.some((cell) => String(cell ?? '').trim() !== '');
-              if (!hasAnyText) return;
-
+              if (idx < 2 || !Array.isArray(rowArr)) return;
               const parsedGarage = parseBaseMatrixRow(rowArr, headerMeta, idx);
-              if (!parsedGarage) {
-                const joinedCheck = rowArr.join(' ').toLowerCase();
-                if (!/^(итого|всего|налог на землю|членские взносы)\b/.test(joinedCheck.trim())) {
-                  fallbackRowsForAI.push({ rowIndex: idx, cells: rowArr });
-                }
-                return;
-              }
+              if (!parsedGarage) return;
               importedMap.set(parsedGarage.number.toLowerCase(), parsedGarage);
             });
-
-            if (fallbackRowsForAI.length > 0) {
-              try {
-                showToast(`ИИ дополнительно разбирает ${Math.min(fallbackRowsForAI.length, 120)} нестандартных строк...`, 'info');
-                const aiGarages = await recognizeRowsWithAI(fallbackRowsForAI, sheetTitles);
-                aiGarages.forEach((aiG) => {
-                  const key = aiG.number.toLowerCase();
-                  if (!importedMap.has(key)) {
-                    importedMap.set(key, aiG);
-                    aiRecognizedCount += 1;
-                  }
-                });
-              } catch (aiErr) {
-                // Если ИИ недоступен, продолжаем с уже разобранными строками таблицы
-              }
-            }
 
             importedMap.forEach((parsedGarage) => {
               const existingIdx = garages.findIndex(
@@ -2562,8 +2106,6 @@
             });
           } else {
             const rawRows = XLSX.utils.sheet_to_json(worksheet, { defval: '' });
-            const unmatchedRawRows = [];
-
             rawRows.forEach((rowObj, idx) => {
               const pick = (keys) => {
                 for (const k of keys) {
@@ -2575,13 +2117,7 @@
               };
 
               const number = String(pick(['№ гаража', '№ бокса', 'Номер гаража', 'Гараж', 'number', 'Number'])).trim();
-              if (!number) {
-                const values = Object.values(rowObj).filter((v) => String(v ?? '').trim() !== '');
-                if (values.length) {
-                  unmatchedRawRows.push({ rowIndex: idx, cells: Object.values(rowObj) });
-                }
-                return;
-              }
+              if (!number) return;
 
               const sector = String(pick(['Ряд', 'Ряд / сектор', 'Сектор', 'row', 'Row'])).trim();
               const areaRaw = parseFloat(String(pick(['Площадь (м²)', 'Площадь', 'area', 'Area'])).replace(',', '.'));
@@ -2645,27 +2181,6 @@
 
               importedCount += 1;
             });
-
-            if (unmatchedRawRows.length > 0) {
-              try {
-                const headers = rawRows[0] ? Object.keys(rawRows[0]) : [];
-                const aiGarages = await recognizeRowsWithAI(unmatchedRawRows, headers);
-                aiGarages.forEach((aiG) => {
-                  const existingIdx = garages.findIndex(
-                    (item) => String(item.number).trim().toLowerCase() === aiG.number.toLowerCase()
-                  );
-                  if (existingIdx !== -1) {
-                    garages[existingIdx] = { ...garages[existingIdx], ...aiG, id: garages[existingIdx].id };
-                  } else {
-                    garages.push(aiG);
-                  }
-                  importedCount += 1;
-                  aiRecognizedCount += 1;
-                });
-              } catch (aiErr) {
-                // Игнорируем ошибку ИИ, если обычные строки уже загружены
-              }
-            }
           }
 
           if (!importedCount) {
@@ -2678,8 +2193,7 @@
           renderStats();
           renderMyGarage();
           renderRegistry();
-          const aiNote = aiRecognizedCount > 0 ? ` (ИИ дополнительно распознал строк: ${aiRecognizedCount})` : '';
-          showToast(`Общая сводка загружена (${targetSheetName}): обновлено/добавлено гаражей — ${importedCount}.${aiNote}`, 'success');
+          showToast(`Общая сводка загружена (${targetSheetName}): обновлено/добавлено гаражей — ${importedCount}.`, 'success');
         } catch (err) {
           showToast('Ошибка при чтении файла таблицы (.xlsx / .ods / .csv). Проверьте формат файла.', 'error');
         } finally {
@@ -2712,9 +2226,7 @@
 
       adminPin = newPwd;
       localStorage.setItem(STORAGE_KEY_PIN, adminPin);
-      if (typeof window.syncSharedStateToCloud === 'function') {
-        window.syncSharedStateToCloud(garages, adminPin);
-      }
+      syncSharedStateToCloud(garages, adminPin);
       event.target.reset();
       showToast('Пароль администратора успешно обновлён.', 'success');
     }
@@ -2753,12 +2265,19 @@
         .replace(/'/g, '&#39;');
     }
 
-    // Инициализация при загрузке
+    // Инициализация при загрузке и фоновая проверка обновлений
     window.addEventListener('DOMContentLoaded', () => {
       updateAdminUI();
       renderStats();
       renderMyGarage();
       renderRegistry();
+      updateShareableLinkField();
+      refreshFromCloudNow();
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          refreshFromCloudNow();
+        }
+      }, 20000);
     });
   </script>
 </body>
